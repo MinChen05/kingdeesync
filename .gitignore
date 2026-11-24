@@ -36,7 +36,8 @@ temp_out.txt
 .idea/
 .claude/
 .install_salt
-config.local.ini
+# 前缀匹配覆盖带时间后缀的凭据备份（如 config.local.ini.bak-20261113）（原因：备份文件同样含真实密码，精确匹配规则拦不住变体文件名）
+config.local.ini*
 config.ini
 .worktrees/
 .worktrees

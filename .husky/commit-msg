@@ -1,0 +1,1 @@
+cd "$(git rev-parse --show-toplevel)/apps/web" && npx --no-install commitlint --edit "$1"

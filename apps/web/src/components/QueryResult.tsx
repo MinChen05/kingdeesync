@@ -38,20 +38,21 @@ const QueryResult: React.FC<QueryResultProps> = ({
   data,
 }) => {
   if (status === 'pending') {
-    return <Spin size="large" style={{ display: 'block', margin: '40px auto' }} />;
+    return (
+      <Spin size="large" style={{ display: 'block', margin: '40px auto' }} />
+    );
   }
 
   if (status === 'error') {
     const isApiError = error instanceof ApiProblemError;
-    const message = isApiError
-      ? error.message
-      : error?.message || '请求失败';
+    const message = isApiError ? error.message : error?.message || '请求失败';
     const code = isApiError ? error.code : undefined;
 
     return (
       <div style={{ textAlign: 'center', padding: '40px 20px' }}>
         <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-          {code ? `[${code}] ` : ''}{message}
+          {code ? `[${code}] ` : ''}
+          {message}
         </Text>
         {onRetry && (
           <Button type="primary" size="small" onClick={onRetry}>
@@ -72,9 +73,15 @@ const QueryResult: React.FC<QueryResultProps> = ({
   }
 
   // success
-  return <>{children(data!)}</>;
+  // data 为 undefined 时显式短路而非 data! 断言（原因：success 态下 data 缺失
+  // 属调用方状态-数据不一致，断言只是掩盖问题；短路渲染空更符合组件"四态渲染"语义，
+  // 且消除全仓唯一的 noNonNullAssertion 阻塞错误，为恢复 lint 门禁扫清障碍）
+  if (data === undefined) {
+    return null;
+  }
+  return <>{children(data)}</>;
 };
 
-export { QueryResult };
 export type { QueryResultProps };
+export { QueryResult };
 export default QueryResult;

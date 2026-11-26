@@ -13,7 +13,6 @@
       "!**/.umi-production",
       "!**/.umi-test",
       "!**/.umi-test-production",
-      "!**/src/services",
       "!**/mock",
       "!**/dist",
       "!**/server",
@@ -35,12 +34,12 @@
     "rules": {
       "preset": "recommended",
       "suspicious": {
-        "noExplicitAny": "off",
+        "noExplicitAny": "warn",
         "noUnknownAtRules": "off"
       },
       "correctness": {
         "useUniqueElementIds": "off",
-        "useExhaustiveDependencies": "off"
+        "useExhaustiveDependencies": "warn"
       },
       "a11y": {
         "noStaticElementInteractions": "off",

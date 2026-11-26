@@ -18,7 +18,7 @@
 | 编号 | 级别 | 标题 | 预估 | 前置 | 状态 |
 |---|---|---|---|---|---|
 | F1 | 🔴 高 | Quadlet 端口绑定收紧 + nginx 访问控制 | 0.5h（+审批） | 澄清 Q-A | ✅ 端口绑定已交付 @ce2ef63（生产已改并验证回环绑定）；nginx ACL 待 Q-A |
-| F2 | 🔴 高 | 孤儿清理防线：删除或接回，二选一 | 删除 0.5 天 / 接回 2-3 天 | 澄清 Q-B | ⏸ 待决策（Q-B 孤儿规模未量化） |
+| F2 | 🔴 高 | 孤儿清理防线：删除或接回，二选一 | 删除 0.5 天 / 接回 2-3 天 | 澄清 Q-B | ✅ 路线 A 已交付 @039fdbf（代码考古推翻 Q-B 前提：两条活路径已在生产承担孤儿清理，死实现连同审批流删除，CONTEXT.md 同步纠偏） |
 | F3 | 🟡 中 | Quadlet 单元收编入仓库并纳入守护测试 | 0.5 天 | F1 定稿后 | ✅ 已交付 @ce2ef63（`deploy/quadlet/` + 守护测试 7 检全过） |
 | F4 | ~~🟡 中~~ | ~~状态库快照与调试脚本出库~~ | — | ❌ 复核证伪，撤回（见 F4′） | ❌ 撤回 @9a954f4 |
 | F5 | 🟡 中 | `/metrics` 指标端点（run 时长 vs 预算、熔断、限流） | 1 天 | 无 | ✅ 已交付 @e973568，@c9d0ca3 修 web prepare 镜像兼容；@16:05 发布 release-20261126-160505，16:30 全量已验证指标落数 |
@@ -78,6 +78,13 @@
 3. 先 dry-run 观察一周孤儿量再放开删除。
 
 **决策依据（澄清 Q-B）**：先量化目标库现状孤儿规模：按游标表单逐张对比金蝶源侧计数 vs 目标计数，决定删除（无孤儿诉求）还是接回（有真实脏数据痛点）。
+
+**执行结果（2026-11-26，路线 A @039fdbf）**：Q-B 量化在执行前被代码考古取代——原审查遗漏了两条**已在生产运行**的孤儿清理活路径：
+
+1. **游标域**：`engine.go` 在 `syncType=="full" && !dryRun && !resumed` 且配置主键时挂载 `sourceKeyCollector`（`cursor_orphan.go`），全量分页时把源侧 PK 累积进 staging 表，收尾 `ReconcileAndDelete` 反连接删除，内置三重门禁：完整性（`fetched==0` 或 `written!=fetched` 拒删）、staged 计数对账（`stagedCount==fetched`）、10% 比例安全帽（`orphanCount*10 > targetCount` 拒删报错）。
+2. **快照域**：`engine.go` 快照替换路径经 `deleteOrphanedWithSnapshot` → `SnapshotManager.DeleteOrphaned`（`snapshot.go`），以快照状态机 `Validated` 为删除前置门禁，且 fetched==written 完整性在更早阶段强制。
+
+即：ADR-0003 的安全意图（完整性门控 + 安全帽）在活路径中均已存在，仅"三态审批流"一项被简化为"超限直接拒删、留人工核查"。据此死实现 `orphan_reconcile.go`（`ReconcileOrphans`+`DeleteKeys`）、`orphan_safety.go`（`EvaluateOrphanDelete` 三态）与 `OrphanDeleteApproval` 审批模型整体删除（净 -448 行）；被活代码引用的 staging 原语原样迁至 `source_key_staging.go`。生产 SQLite 中既有 `go_orphan_delete_approvals` 表（0 行）保留不删，AutoMigrate 不再为新库建该表。`go vet` / `go build` / `go test ./...` 16 包全绿。路线 A 为纯死代码移除，生产无需重发布。
 
 ---
 
@@ -147,7 +154,7 @@
 | 编号 | 问题 | 影响 |
 |---|---|---|
 | Q-A | 192.169.0.194 所在网络是否已有网络层 ACL / 是否仅运维可达？ | 决定 F1 紧迫度：无 ACL → 当日执行；有 ACL → F1 降为纵深加固，但仍建议做（文档宣称与事实需一致） |
-| Q-B | 目标库游标表单现状孤儿规模？ | 决定 F2 走删除（路线 A）还是接回（路线 B） |
+| Q-B | ~~目标库游标表单现状孤儿规模？~~ | ✅ 已消解：代码考古确认两条活路径（`cursor_orphan.go:ReconcileAndDelete` / `snapshot.go:DeleteOrphaned`）已在生产承担孤儿清理并自带安全帽，F2 据此走路线 A @039fdbf |
 | Q-C | 首轮遗留：Q1 antd 6 与 AGENTS.md「Ant Design 5」基准矛盾；Q3 openapi 手工维护终态 | 首轮清单原样待拍板 |
 | Q-D | ADR-0007 真实实例原子性验证：是否安排专用 SQL Server 测试实例（`MSSQL_INTEGRATION=1`）？ | `snapshot_replace_integration_test.go` 已就位，只欠实例 |
 
@@ -167,7 +174,7 @@
 ## 5. 建议执行顺序
 
 1. **今天**：F1（10 分钟改绑定 + 重启，先口头确认 Q-A）→ ~~F4~~（F4′ 证伪撤回）。✅ 已完成 @ce2ef63 / @9a954f4
-2. **本周**：F2 决策（Q-B 量化孤儿规模）⏸ 待决策 → F3 收编 Quadlet ✅ @ce2ef63 → F6 ADR ✅ @10103b7。
+2. **本周**：F2 路线 A ✅ @039fdbf（Q-B 被考古消解，死实现移除+文档纠偏）→ F3 收编 Quadlet ✅ @ce2ef63 → F6 ADR ✅ @10103b7。
 3. **随迭代**：F5 指标 ✅ @e973568（已于 16:05 发布并验证）、F7 卫生 ✅ @9a954f4、首轮 H3/M3/M1/M6 按原排期推进。
 
 > 本文档由第二轮架构审阅产生；执行任何一项后请回填「状态」列（待办 / 进行中 / 已交付 @commit），供第三轮审阅对照。

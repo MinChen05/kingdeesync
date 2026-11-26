@@ -521,7 +521,7 @@ func (w *SQLServerWriter) createStagingTable(ctx context.Context, sqlDB *sqlx.DB
 
 	// Get column types from target table
 	// 表名参数绑定必须用 @p1 命名参数——go-mssqldb 不认 "?" 占位符，
-	// 会原样透传导致"?'附近有语法错误"（与 orphan_reconcile.go createSourceKeyStaging 一致）。
+	// 会原样透传导致"?'附近有语法错误"（与 source_key_staging.go createSourceKeyStaging 一致）。
 	// （原因：mssql 路径无单测覆盖，此坑曾以生产 staging 建表失败暴露）
 	rows, err := sqlDB.QueryxContext(ctx, `
 		SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION, NUMERIC_SCALE

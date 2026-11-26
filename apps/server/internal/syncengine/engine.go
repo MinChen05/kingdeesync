@@ -2153,7 +2153,7 @@ func (e *SyncEngine) getTableColumns(tableName string) (map[string]string, error
 	}
 
 	cols := make(map[string]string)
-	// go-mssqldb 仅识别 @pN 命名参数；表名改参数绑定（原因：消除拼接面，与 orphan_reconcile 等同类查询一致）
+	// go-mssqldb 仅识别 @pN 命名参数；表名改参数绑定（原因：消除拼接面，与 source_key_staging 等同类查询一致）
 	rows, err := db.DB.Queryx(`
 		SELECT COLUMN_NAME
 		FROM INFORMATION_SCHEMA.COLUMNS

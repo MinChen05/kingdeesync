@@ -1,0 +1,14 @@
+[Unit]
+Description=Kingdee Sync Web
+
+[Container]
+ContainerName=kingdee-sync-web
+Pod=kingdee-sync.pod
+Image=localhost/kingdee-sync-web:latest
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+[Unit]
+Description=Kingdee Sync API
+
+[Container]
+ContainerName=kingdee-sync-api
+Pod=kingdee-sync.pod
+Image=localhost/kingdee-sync-api:latest
+Volume=/home/jyx/Projects/kingdee-sync/config.local.ini:/app/config.local.ini:ro,Z
+Volume=/home/jyx/Projects/kingdee-sync/packages/sync-config:/app/packages/sync-config:ro,Z
+Volume=/home/jyx/Projects/kingdee-sync/.run/logs:/app/logs:Z
+Volume=/home/jyx/Projects/kingdee-sync/.run/state:/app/state:Z
+Environment=LISTEN_ADDR=0.0.0.0
+Environment=LISTEN_PORT=8000
+Environment=GORM_DB_PATH=/app/state/go_state.db
+EnvironmentFile=/home/jyx/Projects/kingdee-sync/deploy/deploy.env
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

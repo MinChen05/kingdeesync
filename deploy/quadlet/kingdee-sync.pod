@@ -1,0 +1,18 @@
+[Unit]
+Description=Kingdee Sync production pod
+
+[Pod]
+PodName=kingdee-sync
+# API 仅绑定回环：管理台无内置认证，对外唯一入口是 web(nginx):8001，
+# nginx 经 Pod 共享网络命名空间直连 api:8000，无需向全网卡发布。
+# （原因：2026-11-26 架构审阅 F1——原 8000:8000 无地址前缀监听 0.0.0.0，
+#  README 宣称的"可信内网/认证反代"补偿控制对 API 不成立，8000 绕过 nginx 裸奔）
+PublishPort=127.0.0.1:8000:8000
+PublishPort=8001:80
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

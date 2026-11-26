@@ -378,3 +378,54 @@ func TestSupportsSnapshotReplaceRequiresCapableWriter(t *testing.T) {
 // 保证接口断言在编译期成立（原因：避免 supportsSnapshotReplace 因签名漂移而静默失效）
 var _ SnapshotReplacer = (*SQLServerWriter)(nil)
 var _ RowWriter = (*SQLServerWriter)(nil)
+
+// TestUnsafeTruncateBlocked 锁定快照表单的事务外 TRUNCATE 封禁真值表：
+// 唯一必须拒绝的组合是"快照表单 + 写入器无替换能力"——该组合下先清后写
+// 存在清空成功后写入失败导致生产表为空的窗口（ADR-0007 的 2026-11-02 事故路径）。
+// 其余组合（快照+有能力、非快照表单）不受该守卫约束。
+func TestUnsafeTruncateBlocked(t *testing.T) {
+	cases := []struct {
+		name            string
+		isSnapshot      bool
+		snapshotReplace bool
+		wantBlocked     bool
+	}{
+		{"快照表单+无替换能力必须拒绝", true, false, true},
+		{"快照表单+有替换能力放行", true, true, false},
+		{"非快照表单+无替换能力放行（reset 路径）", false, false, false},
+		{"非快照表单+替换标记（理论不可能态）放行", false, true, false},
+	}
+	for _, tc := range cases {
+		blocked, reason := unsafeTruncateBlocked(tc.isSnapshot, tc.snapshotReplace)
+		if blocked != tc.wantBlocked {
+			t.Errorf("%s: blocked = %v, want %v", tc.name, blocked, tc.wantBlocked)
+		}
+		if blocked && reason == "" {
+			t.Errorf("%s: 拒绝时必须给出原因字符串", tc.name)
+		}
+		if !blocked && reason != "" {
+			t.Errorf("%s: 放行时原因应为空, got %q", tc.name, reason)
+		}
+	}
+}
+
+// TestUnsafeTruncateBlockedConsistentWithSupportProbe 锁定守卫与能力探测的一致性：
+// 凡 supportsSnapshotReplace 为 false 且表单是快照表单，守卫必须拒绝
+// （原因：两者共用 writer 类型断言，任一侧改动破坏一致性即数据丢失窗口重新打开）。
+func TestUnsafeTruncateBlockedConsistentWithSupportProbe(t *testing.T) {
+	incapable := &SyncEngine{writer: &recoveryTestWriter{}}
+	if incapable.supportsSnapshotReplace() {
+		t.Fatal("前置条件破坏：recoveryTestWriter 不应具备替换能力")
+	}
+	if blocked, _ := unsafeTruncateBlocked(true, incapable.supportsSnapshotReplace()); !blocked {
+		t.Fatal("无能力写入器 + 快照表单必须被守卫拒绝")
+	}
+
+	capable := &SyncEngine{writer: &SQLServerWriter{}}
+	if !capable.supportsSnapshotReplace() {
+		t.Fatal("前置条件破坏：SQLServerWriter 应具备替换能力")
+	}
+	if blocked, _ := unsafeTruncateBlocked(true, capable.supportsSnapshotReplace()); blocked {
+		t.Fatal("有能力写入器 + 快照表单不应被守卫拒绝")
+	}
+}

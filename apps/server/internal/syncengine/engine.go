@@ -1365,15 +1365,20 @@ func (e *SyncEngine) runSync(ctx context.Context, runID string, forms []string, 
 					// 写入器具备单事务替换能力时不再事务外 TRUNCATE：
 					// 换入失败即整体回滚，目标表保持上一轮快照（原因：见 ADR-0007 的清空事故）
 					snapshotReplace := isSnapshot && e.supportsSnapshotReplace()
-					if !snapshotReplace && (syncType == "reset" || isSnapshot) && len(result.Rows) > 0 {
+					// 快照表单在写入器不具备替换能力时直接失败，绝不回退到事务外 TRUNCATE
+					// （原因：该回退正是 2026-11-02 事故中"清空成功、写入失败 → 生产表 0 行"
+					// 的路径本身；ADR-0007 只是旁路它，这里将其封死——缺失能力属配置错误，
+					// 失败一张表比清空一张表好；MERGE 路径不删旧行，同样无法满足快照全量语义）
+					if blocked, reason := unsafeTruncateBlocked(isSnapshot, snapshotReplace); blocked && len(result.Rows) > 0 {
+						log.Printf("[TRUNCATE] BLOCKED %s: %s; aborting form", stat.TableName, reason)
+						e.logMsg(formName, "ERROR", "拒绝不安全清表操作: "+reason)
+						stat.Status = StatusFailed
+						stat.ErrorCount = 1
+						stat.Error = reason
+					} else if !snapshotReplace && syncType == "reset" && len(result.Rows) > 0 {
 						TableName := stat.TableName
-						if isSnapshot {
-							log.Printf("[TRUNCATE] snapshot form: truncating %s before write", TableName)
-							e.logMsg(formName, "INFO", fmt.Sprintf("快照表：清空表 %s 后写入", TableName))
-						} else {
-							log.Printf("[TRUNCATE] reset mode: truncating %s after fetch, before write", TableName)
-							e.logMsg(formName, "INFO", fmt.Sprintf("重置模式：清空表 %s", TableName))
-						}
+						log.Printf("[TRUNCATE] reset mode: truncating %s after fetch, before write", TableName)
+						e.logMsg(formName, "INFO", fmt.Sprintf("重置模式：清空表 %s", TableName))
 						if db.DB == nil {
 							log.Printf("[TRUNCATE] Error: db.DB is nil, cannot truncate %s; aborting form", TableName)
 							e.logMsg(formName, "ERROR", "数据库未连接，无法清空表，跳过此表单")
@@ -1997,6 +2002,19 @@ func (e *SyncEngine) supportsSnapshotReplace() bool {
 	}
 	_, ok := e.writer.(SnapshotReplacer)
 	return ok
+}
+
+// unsafeTruncateBlocked 判定"事务外 TRUNCATE 后写回"的回退路径是否必须拒绝。
+// 快照表单只允许单事务整体替换：写入器不具备 SnapshotReplacer 能力时，
+// 先清后写存在"清空成功、写入失败 → 生产表被清空"的数据丢失窗口，
+// 且 MERGE 路径不删旧行、同样无法达成快照语义，故一律拒绝而非降级执行
+// （原因：2026-11-02 事故 stk_inventory 连续 5 轮被清空为 0 行，见 ADR-0007；
+// 提取为纯函数以便表驱动测试锁定真值表，防止该分支在 runSync 大函数中再次漂移）。
+func unsafeTruncateBlocked(isSnapshot, snapshotReplace bool) (bool, string) {
+	if isSnapshot && !snapshotReplace {
+		return true, "snapshot form requires single-transaction replace (ADR-0007), but current writer lacks SnapshotReplacer capability; refusing truncate-before-write"
+	}
+	return false, ""
 }
 
 // writeRowsWithMode 按写入模式派发到 RowWriter。

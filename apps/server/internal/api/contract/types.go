@@ -103,12 +103,33 @@ type APIResponse struct {
 	Code  string      `json:"code"`
 }
 
+// v1 Problem 错误码。常量值即线上 wire 值，与 docs/openapi.yaml 承诺一致，
+// 修改任何值都是破坏性契约变更（原因：此前 Code* 长码常量全仓零引用、与 routes
+// 实际使用的短码双轨并存，字面量无编译器兜底；并轨到 wire 值使 routes 可引用常量，
+// 而不改变任何对外取值）。
 const (
-	CodeSyncAlreadyRunning      = "SYNC_ALREADY_RUNNING"
-	CodeSyncRunIDRequired       = "SYNC_RUN_ID_REQUIRED"
-	CodeSyncNotFound            = "SYNC_NOT_FOUND"
-	CodeSyncNotActive           = "SYNC_NOT_ACTIVE"
-	CodeSyncInvalidRequest      = "SYNC_INVALID_REQUEST"
-	CodeSyncDatabaseUnavailable = "SYNC_DATABASE_UNAVAILABLE"
-	CodeSyncStartFailed         = "SYNC_START_FAILED"
+	// 通用
+	CodeInvalidRequest   = "INVALID_REQUEST"
+	CodeInvalidParams    = "INVALID_PARAMS"
+	CodeNotFound         = "NOT_FOUND"
+	CodeInternalError    = "INTERNAL_ERROR"
+	CodeNotImplemented   = "NOT_IMPLEMENTED"
+	CodeShuttingDown     = "SHUTTING_DOWN"
+	CodeDBError          = "DB_ERROR"
+	CodeDBNotInitialized = "DB_NOT_INITIALIZED"
+	CodeDBNotAvailable   = "DB_NOT_AVAILABLE"
+
+	// 同步运行
+	CodeAlreadyRunning    = "ALREADY_RUNNING"
+	CodeNotActive         = "NOT_ACTIVE"
+	CodeRunNotFound       = "RUN_NOT_FOUND"
+	CodeNoFailedForms     = "NO_FAILED_FORMS"
+	CodeInvalidFormName   = "INVALID_FORM_NAME"
+	CodeSyncEngineNotInit = "SYNC_ENGINE_NOT_INITIALIZED"
+	CodeGrantQueueBusy    = "TARGET_DB_GRANT_QUEUE_BUSY"
+	CodeReservationFailed = "RESERVATION_FAILED"
+	CodeSnapshotNotFound  = "SNAPSHOT_NOT_FOUND"
+
+	// 定时任务
+	CodeScheduleNotFound = "SCHEDULE_NOT_FOUND"
 )

@@ -13,12 +13,18 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kingdee-sync/go/internal/api/contract"
 )
 
 // Payload is the JSON body sent to webhook endpoints.
 type Payload struct {
-	Event     string  `json:"event"` // "sync.completed" or "sync.failed"
-	RunID     string  `json:"run_id"`
+	Event string `json:"event"` // "sync.completed" or "sync.failed"
+	RunID string `json:"run_id"`
+	// Status 是 webhook 事件载荷取值（"success"/"failed"），属对外事件 schema，
+	// 非 sync run 状态机域——FireFailed 事件覆盖 failed/stopped/failed_abnormal_exit
+	// 三种 run 状态，此处统一报 "failed"。勿与 contract.Status* 并轨（原因：语义不同，
+	// 改动会破坏已接入的 webhook 接收方）。
 	Status    string  `json:"status"`
 	Duration  float64 `json:"duration_seconds"`
 	Message   string  `json:"message,omitempty"`
@@ -203,7 +209,7 @@ func (n *DingTalkNotifier) send(title, content string) {
 // 成功完成不再推送（原因：用户要求仅异常打扰，正常运行静默）。
 func (n *DingTalkNotifier) OnFailed(runID, status, message string, duration float64) {
 	title := "同步失败"
-	if status == "partial" {
+	if contract.SyncStatus(status) == contract.StatusPartial {
 		title = "同步部分失败"
 	}
 	content := fmt.Sprintf("运行 %s %s\n耗时: %.1f 秒\n详情: %s", runID[:8], status, duration, message)

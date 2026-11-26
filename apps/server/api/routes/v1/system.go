@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/config"
 	"github.com/kingdee-sync/go/internal/dashboard"
 	kingdeeDB "github.com/kingdee-sync/go/internal/db"
@@ -66,7 +67,7 @@ func getSystemConfig(c *gin.Context) {
 	cfg := config.Get()
 	if cfg == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "config not loaded",
 		})
 		return
@@ -111,7 +112,7 @@ func getSystemConfig(c *gin.Context) {
 func updateSystemConfig(c *gin.Context) {
 	// Delegate to legacy PUT /api/config for now
 	WriteProblem(c, http.StatusNotImplemented, Problem{
-		Code:    "NOT_IMPLEMENTED",
+		Code:    contract.CodeNotImplemented,
 		Message: "use PUT /api/config for now",
 	})
 }
@@ -163,7 +164,7 @@ func archiveSystem(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&body); err != nil || body.DaysToKeep <= 0 {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_PARAMS",
+			Code:    contract.CodeInvalidParams,
 			Message: "days_to_keep must be a positive integer",
 		})
 		return
@@ -172,7 +173,7 @@ func archiveSystem(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "DB_NOT_AVAILABLE",
+			Code:    contract.CodeDBNotAvailable,
 			Message: "database not available",
 		})
 		return
@@ -183,7 +184,7 @@ func archiveSystem(c *gin.Context) {
 	errResult := db.Where("created_at < ?", cutoff).Delete(&gormdb.SyncError{})
 	if errResult.Error != nil {
 		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "failed to archive errors: " + errResult.Error.Error(),
 		})
 		return
@@ -191,7 +192,7 @@ func archiveSystem(c *gin.Context) {
 	runResult := db.Where("start_time < ?", cutoff).Delete(&gormdb.SyncRun{})
 	if runResult.Error != nil {
 		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "failed to archive runs: " + runResult.Error.Error(),
 		})
 		return
@@ -270,7 +271,7 @@ func listWebhooks(c *gin.Context) {
 func createWebhook(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "INTERNAL_ERROR", Message: "database not initialized"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeInternalError, Message: "database not initialized"})
 		return
 	}
 	var req struct {
@@ -279,7 +280,7 @@ func createWebhook(c *gin.Context) {
 		Enabled *bool  `json:"enabled"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		WriteProblem(c, http.StatusBadRequest, Problem{Code: "INVALID_REQUEST", Message: err.Error()})
+		WriteProblem(c, http.StatusBadRequest, Problem{Code: contract.CodeInvalidRequest, Message: err.Error()})
 		return
 	}
 	wh := gormdb.WebhookConfig{
@@ -288,7 +289,7 @@ func createWebhook(c *gin.Context) {
 		Enabled: req.Enabled == nil || *req.Enabled,
 	}
 	if err := db.Create(&wh).Error; err != nil {
-		WriteProblem(c, http.StatusInternalServerError, Problem{Code: "INTERNAL_ERROR", Message: "failed to create webhook"})
+		WriteProblem(c, http.StatusInternalServerError, Problem{Code: contract.CodeInternalError, Message: "failed to create webhook"})
 		return
 	}
 	WriteData(c, http.StatusCreated, wh)
@@ -297,12 +298,12 @@ func createWebhook(c *gin.Context) {
 func deleteWebhook(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "INTERNAL_ERROR", Message: "database not initialized"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeInternalError, Message: "database not initialized"})
 		return
 	}
 	id := c.Param("id")
 	if err := db.Delete(&gormdb.WebhookConfig{}, id).Error; err != nil {
-		WriteProblem(c, http.StatusInternalServerError, Problem{Code: "INTERNAL_ERROR", Message: "failed to delete webhook"})
+		WriteProblem(c, http.StatusInternalServerError, Problem{Code: contract.CodeInternalError, Message: "failed to delete webhook"})
 		return
 	}
 	WriteData(c, http.StatusOK, gin.H{"message": "webhook deleted"})
@@ -351,7 +352,7 @@ func listConfigSnapshots(c *gin.Context) {
 func createConfigSnapshot(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "INTERNAL_ERROR", Message: "database not initialized"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeInternalError, Message: "database not initialized"})
 		return
 	}
 
@@ -376,7 +377,7 @@ func createConfigSnapshot(c *gin.Context) {
 		Labels:     req.Labels,
 	}
 	if err := db.Create(&snap).Error; err != nil {
-		WriteProblem(c, http.StatusInternalServerError, Problem{Code: "INTERNAL_ERROR", Message: "failed to create snapshot"})
+		WriteProblem(c, http.StatusInternalServerError, Problem{Code: contract.CodeInternalError, Message: "failed to create snapshot"})
 		return
 	}
 	WriteData(c, http.StatusCreated, snapshotSummaryOf(snap))
@@ -385,21 +386,21 @@ func createConfigSnapshot(c *gin.Context) {
 func rollbackConfigSnapshot(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "INTERNAL_ERROR", Message: "database not initialized"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeInternalError, Message: "database not initialized"})
 		return
 	}
 
 	id := c.Param("id")
 	var snap gormdb.ConfigSnapshot
 	if err := db.First(&snap, id).Error; err != nil {
-		WriteProblem(c, http.StatusNotFound, Problem{Code: "SNAPSHOT_NOT_FOUND", Message: "snapshot not found"})
+		WriteProblem(c, http.StatusNotFound, Problem{Code: contract.CodeSnapshotNotFound, Message: "snapshot not found"})
 		return
 	}
 
 	// Write config files back
 	iniPath := config.ConfigPath()
 	if iniPath == "" {
-		WriteProblem(c, http.StatusInternalServerError, Problem{Code: "INTERNAL_ERROR", Message: "config path not found"})
+		WriteProblem(c, http.StatusInternalServerError, Problem{Code: contract.CodeInternalError, Message: "config path not found"})
 		return
 	}
 
@@ -418,7 +419,7 @@ func rollbackConfigSnapshot(c *gin.Context) {
 	}
 
 	if err := os.WriteFile(iniPath, []byte(snap.IniContent), iniMode); err != nil {
-		WriteProblem(c, http.StatusInternalServerError, Problem{Code: "INTERNAL_ERROR", Message: "failed to write config: " + err.Error()})
+		WriteProblem(c, http.StatusInternalServerError, Problem{Code: contract.CodeInternalError, Message: "failed to write config: " + err.Error()})
 		return
 	}
 
@@ -435,7 +436,7 @@ func rollbackConfigSnapshot(c *gin.Context) {
 					log.Printf("[CONFIG] rollback restore form-queries failed: %v", restoreErr)
 				}
 			}
-			WriteProblem(c, http.StatusInternalServerError, Problem{Code: "INTERNAL_ERROR", Message: "failed to write form-queries: " + err.Error()})
+			WriteProblem(c, http.StatusInternalServerError, Problem{Code: contract.CodeInternalError, Message: "failed to write form-queries: " + err.Error()})
 			return
 		}
 	}
@@ -474,7 +475,7 @@ func listFormTemplates(c *gin.Context) {
 func createFormTemplate(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "INTERNAL_ERROR", Message: "database not initialized"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeInternalError, Message: "database not initialized"})
 		return
 	}
 	var req struct {
@@ -483,7 +484,7 @@ func createFormTemplate(c *gin.Context) {
 		Queries     string `json:"queries" binding:"required"` // JSON array
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		WriteProblem(c, http.StatusBadRequest, Problem{Code: "INVALID_REQUEST", Message: err.Error()})
+		WriteProblem(c, http.StatusBadRequest, Problem{Code: contract.CodeInvalidRequest, Message: err.Error()})
 		return
 	}
 	tmpl := gormdb.FormQueryTemplate{
@@ -492,7 +493,7 @@ func createFormTemplate(c *gin.Context) {
 		Queries:     req.Queries,
 	}
 	if err := db.Create(&tmpl).Error; err != nil {
-		WriteProblem(c, http.StatusInternalServerError, Problem{Code: "INTERNAL_ERROR", Message: "failed to create template"})
+		WriteProblem(c, http.StatusInternalServerError, Problem{Code: contract.CodeInternalError, Message: "failed to create template"})
 		return
 	}
 	WriteData(c, http.StatusCreated, tmpl)
@@ -501,12 +502,12 @@ func createFormTemplate(c *gin.Context) {
 func deleteFormTemplate(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "INTERNAL_ERROR", Message: "database not initialized"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeInternalError, Message: "database not initialized"})
 		return
 	}
 	id := c.Param("id")
 	if err := db.Delete(&gormdb.FormQueryTemplate{}, id).Error; err != nil {
-		WriteProblem(c, http.StatusInternalServerError, Problem{Code: "INTERNAL_ERROR", Message: "failed to delete template"})
+		WriteProblem(c, http.StatusInternalServerError, Problem{Code: contract.CodeInternalError, Message: "failed to delete template"})
 		return
 	}
 	WriteData(c, http.StatusOK, gin.H{"message": "template deleted"})

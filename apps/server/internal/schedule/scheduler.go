@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/config"
 	"github.com/kingdee-sync/go/internal/gormdb"
 	"github.com/kingdee-sync/go/internal/syncengine"
@@ -233,7 +234,7 @@ func runJob(job *gormdb.ScheduleJob, engine *syncengine.SyncEngine) {
 	scheduleRun := gormdb.ScheduleRun{
 		JobID:     job.ID,
 		RunID:     runID,
-		Status:    "running",
+		Status:    string(contract.StatusRunning),
 		StartTime: time.Now(),
 	}
 	if err := db.Create(&scheduleRun).Error; err != nil {
@@ -256,7 +257,7 @@ func runJob(job *gormdb.ScheduleJob, engine *syncengine.SyncEngine) {
 		RunID:     runID,
 		TaskName:  job.Name,
 		SyncType:  job.SyncType,
-		Status:    "running",
+		Status:    string(contract.StatusRunning),
 		StartTime: now,
 		FormCount: len(forms),
 	}
@@ -334,7 +335,7 @@ func runJob(job *gormdb.ScheduleJob, engine *syncengine.SyncEngine) {
 			}
 			if ctx.Err() == context.Canceled {
 				failSyncRun(syncRun, err.Error())
-				if finishErr := gormdb.FinishScheduleRunWithRetry(runID, "stopped", "scheduled sync stopped"); finishErr != nil {
+				if finishErr := gormdb.FinishScheduleRunWithRetry(runID, string(contract.StatusStopped), "scheduled sync stopped"); finishErr != nil {
 					log.Printf("[Schedule] Failed to finish stopped schedule run %s: %v", runID, finishErr)
 				}
 				return
@@ -460,7 +461,7 @@ func failScheduleRun(run *gormdb.ScheduleRun, errMsg string) {
 	if run == nil {
 		return
 	}
-	if err := gormdb.FinishScheduleRunWithRetry(run.RunID, "failed", errMsg); err != nil {
+	if err := gormdb.FinishScheduleRunWithRetry(run.RunID, string(contract.StatusFailed), errMsg); err != nil {
 		log.Printf("[Schedule] Failed to finish schedule run %s: %v", run.RunID, err)
 	}
 }

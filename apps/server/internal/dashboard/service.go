@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/db"
 	"github.com/kingdee-sync/go/internal/gormdb"
 	"github.com/kingdee-sync/go/internal/kind"
@@ -467,7 +468,7 @@ func GetRiskItems(limit int) []RiskItem {
 	// Add recent failed runs
 	if len(risks) < limit {
 		var recentRuns []gormdb.SyncRun
-		gdb.Where("status IN ?", []string{"failed", "failed_abnormal_exit"}).
+		gdb.Where("status IN ?", []string{string(contract.StatusFailed), string(contract.StatusFailedAbnormalExit)}).
 			Order("start_time DESC").
 			Limit(limit - len(risks)).
 			Find(&recentRuns)

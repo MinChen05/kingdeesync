@@ -425,7 +425,7 @@ func FinishScheduleRun(runID, status, errorMessage string) error {
 		updates["error_message"] = errorMessage
 	}
 	result := DB.Model(&ScheduleRun{}).
-		Where("run_id = ? AND status = ?", runID, "running").
+		Where("run_id = ? AND status = ?", runID, string(contract.StatusRunning)).
 		Updates(updates)
 	if result.Error != nil {
 		return result.Error
@@ -754,9 +754,9 @@ func RecoverStaleRunningRuns() (int, error) {
 		return 0, nil
 	}
 	result := DB.Model(&SyncRun{}).
-		Where("status = ? AND start_time < ?", "running", time.Now().Add(-3*time.Hour)).
+		Where("status = ? AND start_time < ?", string(contract.StatusRunning), time.Now().Add(-3*time.Hour)).
 		Updates(map[string]interface{}{
-			"status":        "failed",
+			"status":        string(contract.StatusFailed),
 			"error_message": "recovered from stale running state on server restart",
 		})
 	return int(result.RowsAffected), result.Error

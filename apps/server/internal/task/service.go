@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/config"
 	"github.com/kingdee-sync/go/internal/db"
 	"github.com/kingdee-sync/go/internal/syncengine"
@@ -439,7 +440,7 @@ func (s *Service) buildTasks() []Task {
 			t.RecordCount = h[0].RecordCount
 			t.DurationSec = h[0].DurationSec
 			t.SuccessRate = calcSuccessRate(h)
-			if h[0].Status == "failed" || h[0].Status == "failed_abnormal_exit" {
+			if st := contract.SyncStatus(h[0].Status); st == contract.StatusFailed || st == contract.StatusFailedAbnormalExit {
 				t.Status = "failed"
 				t.LastErrorTime = formatTime(h[0].StartTime)
 				t.LastErrorMessage = truncateString(h[0].Message, 100)
@@ -581,7 +582,7 @@ func calcSuccessRate(records []HistoryRecord) string {
 	}
 	success := 0
 	for _, r := range records {
-		if r.Status == "success" {
+		if contract.SyncStatus(r.Status) == contract.StatusSuccess {
 			success++
 		}
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	v1routes "github.com/kingdee-sync/go/api/routes/v1"
+	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/config"
 	"github.com/kingdee-sync/go/internal/datasource"
 	"github.com/kingdee-sync/go/internal/db"
@@ -122,18 +123,21 @@ func main() {
 			var webhooks []gormdb.WebhookConfig
 			gdb.Where("enabled = ?", true).Find(&webhooks)
 			for _, wh := range webhooks {
-				switch run.Status {
-				case "success":
+				switch contract.SyncStatus(run.Status) {
+				case contract.StatusSuccess:
 					whDispatcher.FireCompleted(wh.URL, runID, run.DurationSeconds)
-				case "failed", "stopped", "abnormal_exit":
+				case contract.StatusFailed, contract.StatusStopped, contract.StatusFailedAbnormalExit:
+					// （原因：原字面量 "abnormal_exit" 与真实状态值 failed_abnormal_exit
+					// 不匹配，异常退出的运行从不触发 webhook 失败通知——与 H2 拼写缺陷
+					// 同源，改用 contract 常量后由编译器兜底此类漂移）
 					whDispatcher.FireFailed(wh.URL, runID, run.ErrorMessage, run.DurationSeconds)
 				}
 			}
 
 			// DingTalk notification: 仅异常推送，成功静默
 			// （原因：正常运行无需打扰；partial 与 failed_abnormal_exit 均属异常，此前分别漏推与拼写不匹配）
-			switch run.Status {
-			case "failed", "partial", "stopped", "failed_abnormal_exit":
+			switch contract.SyncStatus(run.Status) {
+			case contract.StatusFailed, contract.StatusPartial, contract.StatusStopped, contract.StatusFailedAbnormalExit:
 				msg := run.ErrorMessage
 				if msg == "" {
 					msg = fmt.Sprintf("失败表单 %d/%d，失败记录 %d 条", run.FailedForms, run.FormCount, run.FailedRecords)

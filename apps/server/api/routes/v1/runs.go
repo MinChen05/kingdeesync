@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/config"
 	kingdeeDB "github.com/kingdee-sync/go/internal/db"
 	"github.com/kingdee-sync/go/internal/gormdb"
@@ -79,21 +80,21 @@ func InitRunsRoutes(r *gin.Engine, engine *syncengine.SyncEngine) {
 func createRun(c *gin.Context) {
 	if syncEng == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "SYNC_ENGINE_NOT_INITIALIZED",
+			Code:    contract.CodeSyncEngineNotInit,
 			Message: "sync engine is not initialized",
 		})
 		return
 	}
 	if syncEng.IsShuttingDown() {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "SHUTTING_DOWN",
+			Code:    contract.CodeShuttingDown,
 			Message: "service is shutting down",
 		})
 		return
 	}
 	if gormdb.DB == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "DB_NOT_INITIALIZED",
+			Code:    contract.CodeDBNotInitialized,
 			Message: "database is not initialized",
 		})
 		return
@@ -107,7 +108,7 @@ func createRun(c *gin.Context) {
 	req.SyncType = "incremental"
 	if err := c.ShouldBindJSON(&req); err != nil && err != io.EOF {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_REQUEST",
+			Code:    contract.CodeInvalidRequest,
 			Message: "invalid sync request",
 		})
 		return
@@ -123,7 +124,7 @@ func createRun(c *gin.Context) {
 	// 放在取 syncMutex 之前：探测最长 5 秒，不反向阻塞其他 runs 接口。
 	if skip, reason := grantGuardForTrigger("API 手动触发"); skip {
 		WriteProblem(c, http.StatusConflict, Problem{
-			Code:    "TARGET_DB_GRANT_QUEUE_BUSY",
+			Code:    contract.CodeGrantQueueBusy,
 			Message: reason,
 		})
 		return
@@ -140,7 +141,7 @@ func createRun(c *gin.Context) {
 	}
 	if currentRunID != "" {
 		WriteProblem(c, http.StatusConflict, Problem{
-			Code:    "ALREADY_RUNNING",
+			Code:    contract.CodeAlreadyRunning,
 			Message: "a sync task is already running",
 			Details: map[string]string{"run_id": currentRunID},
 		})
@@ -150,7 +151,7 @@ func createRun(c *gin.Context) {
 	runID := uuid.NewString()
 	if _, err := gormdb.CreateSyncRun(runID, "api", req.SyncType); err != nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "DB_ERROR",
+			Code:    contract.CodeDBError,
 			Message: "failed to persist sync run",
 		})
 		return
@@ -160,14 +161,14 @@ func createRun(c *gin.Context) {
 		if err == syncengine.ErrSyncAlreadyRunning {
 			currentRunID := syncEng.CurrentRunID()
 			WriteProblem(c, http.StatusConflict, Problem{
-				Code:    "ALREADY_RUNNING",
+				Code:    contract.CodeAlreadyRunning,
 				Message: "a sync task is already running",
 				Details: map[string]string{"run_id": currentRunID},
 			})
 			return
 		}
 		WriteProblem(c, http.StatusConflict, Problem{
-			Code:    "RESERVATION_FAILED",
+			Code:    contract.CodeReservationFailed,
 			Message: "failed to reserve sync engine",
 		})
 		return
@@ -228,7 +229,7 @@ func createRun(c *gin.Context) {
 
 	WriteData(c, http.StatusOK, Run{
 		RunID:    runID,
-		Status:   "running",
+		Status:   string(contract.StatusRunning),
 		SyncType: req.SyncType,
 	})
 }
@@ -236,21 +237,21 @@ func createRun(c *gin.Context) {
 // retryFailedForms creates a new sync run that retries only the failed forms from the given run.
 func retryFailedForms(c *gin.Context) {
 	if syncEng == nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "SYNC_ENGINE_NOT_INITIALIZED", Message: "sync engine is not initialized"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeSyncEngineNotInit, Message: "sync engine is not initialized"})
 		return
 	}
 
 	db := gormdb.DB
 	if db == nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "INTERNAL_ERROR", Message: "database not initialized"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeInternalError, Message: "database not initialized"})
 		return
 	}
 
 	runID := c.Param("runId")
 	var forms []gormdb.SyncRunForm
-	db.Where("run_id = ? AND status IN ?", runID, []string{"failed", "partial"}).Find(&forms)
+	db.Where("run_id = ? AND status IN ?", runID, []string{string(contract.StatusFailed), string(contract.StatusPartial)}).Find(&forms)
 	if len(forms) == 0 {
-		WriteProblem(c, http.StatusNotFound, Problem{Code: "NO_FAILED_FORMS", Message: "no failed forms found in this run"})
+		WriteProblem(c, http.StatusNotFound, Problem{Code: contract.CodeNoFailedForms, Message: "no failed forms found in this run"})
 		return
 	}
 
@@ -263,7 +264,7 @@ func retryFailedForms(c *gin.Context) {
 	// 授予排队期间的重试同样只会等待到超时）
 	if skip, reason := grantGuardForTrigger("API 失败重试"); skip {
 		WriteProblem(c, http.StatusConflict, Problem{
-			Code:    "TARGET_DB_GRANT_QUEUE_BUSY",
+			Code:    contract.CodeGrantQueueBusy,
 			Message: reason,
 		})
 		return
@@ -279,18 +280,18 @@ func retryFailedForms(c *gin.Context) {
 		currentRunID = syncEng.CurrentRunID()
 	}
 	if currentRunID != "" {
-		WriteProblem(c, http.StatusConflict, Problem{Code: "ALREADY_RUNNING", Message: "a sync task is already running", Details: map[string]string{"run_id": currentRunID}})
+		WriteProblem(c, http.StatusConflict, Problem{Code: contract.CodeAlreadyRunning, Message: "a sync task is already running", Details: map[string]string{"run_id": currentRunID}})
 		return
 	}
 
 	newRunID := uuid.NewString()
 	if _, err := gormdb.CreateSyncRun(newRunID, "api-retry", "incremental"); err != nil {
-		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: "DB_ERROR", Message: "failed to persist sync run"})
+		WriteProblem(c, http.StatusServiceUnavailable, Problem{Code: contract.CodeDBError, Message: "failed to persist sync run"})
 		return
 	}
 	if err := syncEng.PrepareRun(newRunID, false); err != nil {
 		gormdb.FinishSyncRunWithRetry(newRunID, string(syncengine.StatusFailed), 0, 0, 0, 0, 0, 0, 0, err.Error())
-		WriteProblem(c, http.StatusConflict, Problem{Code: "ALREADY_RUNNING", Message: "a sync task is already running"})
+		WriteProblem(c, http.StatusConflict, Problem{Code: contract.CodeAlreadyRunning, Message: "a sync task is already running"})
 		return
 	}
 
@@ -321,7 +322,7 @@ func retryFailedForms(c *gin.Context) {
 
 	WriteData(c, http.StatusOK, Run{
 		RunID:    newRunID,
-		Status:   "running",
+		Status:   string(contract.StatusRunning),
 		SyncType: "incremental",
 	})
 }
@@ -338,25 +339,25 @@ func finishSyncRunAfterError(runID string, ctx context.Context, runErr error) {
 		return
 	}
 
-	status := "failed"
+	status := contract.StatusFailed
 	message := runErr.Error()
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		if ctxErr == context.Canceled && run.Status == "stopping" {
-			status = "stopped"
+		if ctxErr == context.Canceled && contract.SyncStatus(run.Status) == contract.StatusStopping {
+			status = contract.StatusStopped
 			message = "sync stopped"
 		} else {
-			status = "failed_abnormal_exit"
+			status = contract.StatusFailedAbnormalExit
 			message = fmt.Sprintf("abnormal exit: sync context ended: %v", ctxErr)
 			_ = gormdb.MarkSyncRunAbnormalExitWithRetry(runID, message)
 		}
 	}
-	if status == "failed_abnormal_exit" {
+	if status == contract.StatusFailedAbnormalExit {
 		if syncEng != nil {
 			syncEng.MarkAbnormalExit(runID, message)
 		}
 		return
 	}
-	_ = gormdb.FinishSyncRunWithRetry(runID, status, 0, 0, 0, 0, 0, 0, 0, message)
+	_ = gormdb.FinishSyncRunWithRetry(runID, string(status), 0, 0, 0, 0, 0, 0, 0, message)
 }
 
 // ─── Sync Status ───
@@ -375,7 +376,7 @@ func getSyncStatus(c *gin.Context) {
 	}
 	if runID == "" {
 		WriteProblem(c, http.StatusNotFound, Problem{
-			Code:    "NOT_FOUND",
+			Code:    contract.CodeNotFound,
 			Message: "no active sync run",
 		})
 		return
@@ -391,7 +392,7 @@ func getSyncStatus(c *gin.Context) {
 	run, err := gormdb.GetSyncRunContext(c.Request.Context(), runID)
 	if err != nil {
 		WriteProblem(c, http.StatusNotFound, Problem{
-			Code:    "NOT_FOUND",
+			Code:    contract.CodeNotFound,
 			Message: "sync run not found",
 		})
 		return
@@ -417,7 +418,7 @@ func returnStatusFromDB(c *gin.Context, run *gormdb.SyncRun) {
 		elapsed = time.Since(run.StartTime).Seconds()
 	}
 	progress := 0
-	if run.Status != "running" && run.Status != "stopping" {
+	if st := contract.SyncStatus(run.Status); st != contract.StatusRunning && st != contract.StatusStopping {
 		progress = 100
 	}
 	WriteData(c, http.StatusOK, gin.H{
@@ -445,7 +446,7 @@ func stopSync(c *gin.Context) {
 	}
 	if runID == "" {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_PARAMS",
+			Code:    contract.CodeInvalidParams,
 			Message: "run_id is required",
 		})
 		return
@@ -460,14 +461,14 @@ func stopSync(c *gin.Context) {
 
 	if task != nil && task.cancel == nil {
 		WriteProblem(c, http.StatusConflict, Problem{
-			Code:    "NOT_ACTIVE",
+			Code:    contract.CodeNotActive,
 			Message: "sync run cannot be stopped",
 		})
 		return
 	}
 	if syncEng == nil || !syncEng.RequestStop(runID) {
 		WriteProblem(c, http.StatusConflict, Problem{
-			Code:    "NOT_ACTIVE",
+			Code:    contract.CodeNotActive,
 			Message: "sync run cannot be stopped",
 		})
 		return
@@ -481,7 +482,7 @@ func stopSync(c *gin.Context) {
 		}
 		syncMutex.Unlock()
 	}
-	WriteData(c, http.StatusOK, gin.H{"run_id": runID, "status": "stopping"})
+	WriteData(c, http.StatusOK, gin.H{"run_id": runID, "status": string(contract.StatusStopping)})
 }
 
 func watchActiveTaskStop(task *activeSyncTask, timeout time.Duration) {
@@ -640,7 +641,7 @@ func getRun(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
 		WriteProblem(c, http.StatusNotFound, Problem{
-			Code:    "RUN_NOT_FOUND",
+			Code:    contract.CodeRunNotFound,
 			Message: "run not found",
 		})
 		return
@@ -649,7 +650,7 @@ func getRun(c *gin.Context) {
 	var run gormdb.SyncRun
 	if err := db.Preload("Forms").Preload("Errors").Where("run_id = ?", runID).First(&run).Error; err != nil {
 		WriteProblem(c, http.StatusNotFound, Problem{
-			Code:    "RUN_NOT_FOUND",
+			Code:    contract.CodeRunNotFound,
 			Message: "run not found",
 		})
 		return
@@ -669,7 +670,7 @@ func listRunEvents(c *gin.Context) {
 	// Verify run exists
 	if _, err := gormdb.GetSyncRun(runID); err != nil {
 		WriteProblem(c, http.StatusNotFound, Problem{
-			Code:    "RUN_NOT_FOUND",
+			Code:    contract.CodeRunNotFound,
 			Message: "run not found",
 		})
 		return
@@ -678,7 +679,7 @@ func listRunEvents(c *gin.Context) {
 	var logs []gormdb.SyncError
 	if err := db.Where("run_id = ?", runID).Order("created_at ASC").Find(&logs).Error; err != nil {
 		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "failed to load run events",
 		})
 		return

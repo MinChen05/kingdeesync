@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/gormdb"
 	"github.com/kingdee-sync/go/internal/schedule"
 )
@@ -50,7 +51,7 @@ func createSchedule(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "database not initialized",
 		})
 		return
@@ -65,7 +66,7 @@ func createSchedule(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_REQUEST",
+			Code:    contract.CodeInvalidRequest,
 			Message: "invalid request: " + err.Error(),
 		})
 		return
@@ -73,7 +74,7 @@ func createSchedule(c *gin.Context) {
 
 	if req.SyncType != "incremental" && req.SyncType != "full" {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_REQUEST",
+			Code:    contract.CodeInvalidRequest,
 			Message: "sync_type must be 'incremental' or 'full'",
 		})
 		return
@@ -88,7 +89,7 @@ func createSchedule(c *gin.Context) {
 	}
 	if err := db.Create(&job).Error; err != nil {
 		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "failed to create schedule",
 		})
 		return
@@ -102,7 +103,7 @@ func updateSchedule(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "database not initialized",
 		})
 		return
@@ -112,7 +113,7 @@ func updateSchedule(c *gin.Context) {
 	var job gormdb.ScheduleJob
 	if err := db.First(&job, id).Error; err != nil {
 		WriteProblem(c, http.StatusNotFound, Problem{
-			Code:    "SCHEDULE_NOT_FOUND",
+			Code:    contract.CodeScheduleNotFound,
 			Message: "schedule not found",
 		})
 		return
@@ -127,7 +128,7 @@ func updateSchedule(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_REQUEST",
+			Code:    contract.CodeInvalidRequest,
 			Message: "invalid request: " + err.Error(),
 		})
 		return
@@ -151,7 +152,7 @@ func updateSchedule(c *gin.Context) {
 
 	if err := db.Save(&job).Error; err != nil {
 		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "failed to update schedule",
 		})
 		return
@@ -165,7 +166,7 @@ func deleteSchedule(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "database not initialized",
 		})
 		return
@@ -175,7 +176,7 @@ func deleteSchedule(c *gin.Context) {
 	var job gormdb.ScheduleJob
 	if err := db.First(&job, id).Error; err != nil {
 		WriteProblem(c, http.StatusNotFound, Problem{
-			Code:    "SCHEDULE_NOT_FOUND",
+			Code:    contract.CodeScheduleNotFound,
 			Message: "schedule not found",
 		})
 		return
@@ -183,7 +184,7 @@ func deleteSchedule(c *gin.Context) {
 
 	if err := db.Delete(&job).Error; err != nil {
 		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "failed to delete schedule",
 		})
 		return
@@ -198,7 +199,7 @@ func startScheduler(c *gin.Context) {
 	// stop（cron.Stop）之后启动的条目不会再触发
 	if err := schedule.Resume(); err != nil {
 		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "failed to start scheduler: " + err.Error(),
 		})
 		return
@@ -217,7 +218,7 @@ func batchScheduleAction(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "database not initialized",
 		})
 		return
@@ -229,7 +230,7 @@ func batchScheduleAction(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_REQUEST",
+			Code:    contract.CodeInvalidRequest,
 			Message: "invalid request: " + err.Error(),
 		})
 		return
@@ -244,7 +245,7 @@ func batchScheduleAction(c *gin.Context) {
 		db.Delete(&gormdb.ScheduleJob{}, "id IN ?", req.IDs)
 	default:
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_REQUEST",
+			Code:    contract.CodeInvalidRequest,
 			Message: "action must be 'enable', 'disable', or 'delete'",
 		})
 		return

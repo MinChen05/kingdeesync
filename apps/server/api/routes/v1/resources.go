@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/config"
 	"github.com/kingdee-sync/go/internal/datasource"
 	"github.com/kingdee-sync/go/internal/gormdb"
@@ -22,7 +23,7 @@ func listForms(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "database not initialized",
 		})
 		return
@@ -32,7 +33,7 @@ func listForms(c *gin.Context) {
 	var configs []gormdb.FormQueryConfig
 	if err := db.Find(&configs).Error; err != nil {
 		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "failed to load form configs",
 		})
 		return
@@ -184,7 +185,7 @@ func updateForm(c *gin.Context) {
 	db := gormdb.DB
 	if db == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
-			Code:    "INTERNAL_ERROR",
+			Code:    contract.CodeInternalError,
 			Message: "database not initialized",
 		})
 		return
@@ -193,7 +194,7 @@ func updateForm(c *gin.Context) {
 	formName := c.Param("name")
 	if formName == "" {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_REQUEST",
+			Code:    contract.CodeInvalidRequest,
 			Message: "form name is required",
 		})
 		return
@@ -201,7 +202,7 @@ func updateForm(c *gin.Context) {
 	// 表单名映射出的表名会进入 TRUNCATE/查询拼接，注册入口即校验（原因：切断注入源头）
 	if err := config.ValidateSQLIdentifier(config.FormToTableName(formName)); err != nil {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_FORM_NAME",
+			Code:    contract.CodeInvalidFormName,
 			Message: "表单名映射的表名不是合法的 SQL 标识符，请改用字母/数字/下划线组成的名称",
 		})
 		return
@@ -217,7 +218,7 @@ func updateForm(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		WriteProblem(c, http.StatusBadRequest, Problem{
-			Code:    "INVALID_REQUEST",
+			Code:    contract.CodeInvalidRequest,
 			Message: "invalid request: " + err.Error(),
 		})
 		return
@@ -232,7 +233,7 @@ func updateForm(c *gin.Context) {
 			cfg = gormdb.FormQueryConfig{FormName: formName}
 		} else {
 			WriteProblem(c, http.StatusInternalServerError, Problem{
-				Code:    "INTERNAL_ERROR",
+				Code:    contract.CodeInternalError,
 				Message: "failed to query form config",
 			})
 			return
@@ -260,7 +261,7 @@ func updateForm(c *gin.Context) {
 	if cfg.ID == 0 {
 		if err := db.Create(&cfg).Error; err != nil {
 			WriteProblem(c, http.StatusInternalServerError, Problem{
-				Code:    "INTERNAL_ERROR",
+				Code:    contract.CodeInternalError,
 				Message: "failed to create form config",
 			})
 			return
@@ -268,7 +269,7 @@ func updateForm(c *gin.Context) {
 	} else {
 		if err := db.Save(&cfg).Error; err != nil {
 			WriteProblem(c, http.StatusInternalServerError, Problem{
-				Code:    "INTERNAL_ERROR",
+				Code:    contract.CodeInternalError,
 				Message: "failed to update form config",
 			})
 			return

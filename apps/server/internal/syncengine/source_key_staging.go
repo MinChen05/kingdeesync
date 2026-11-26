@@ -14,118 +14,15 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/kingdee-sync/go/internal/config"
 	"github.com/kingdee-sync/go/internal/db"
-	"github.com/kingdee-sync/go/internal/gormdb"
 )
 
+// 源键 staging 设施工具集：游标全量（sourceKeyCollector）、分区日期守卫（partition_date_guard）
+// 与快照替换共用的落库原语。
+// （原因：原宿主文件 orphan_reconcile.go 的首版孤儿对账实现已被两条活路径取代——
+// cursor 域 sourceKeyCollector.ReconcileAndDelete 与 snapshot 域 SnapshotManager.DeleteOrphaned，
+// 死实现删除时这些仍被活代码引用的原语按主题迁至本文件，见修复清单 F2/路线 A）
+
 // sqlIdentifier 校验已统一至 config.IsSQLIdentifier（原因：多包共享同一标识符规则）
-
-type OrphanReconcileInput struct {
-	SnapshotID          string
-	TargetTable         string
-	SourceRows          []map[string]interface{}
-	StorageKeyColumns   []string
-	PreviousSourceCount int64
-	ExecuteDelete       bool
-}
-
-type OrphanReconcileResult struct {
-	SnapshotHash  string
-	SourceCount   int64
-	TargetCount   int64
-	OrphanCount   int64
-	DuplicateKeys int64
-	Decision      OrphanDeleteDecision
-	Reason        string
-	DeletedCount  int
-	OrphanRows    []map[string]interface{}
-}
-
-func ValidateSourceStorageKeys(rows []map[string]interface{}, keyColumns []string) (snapshotHash string, distinctCount int, duplicateCount int64, err error) {
-	canonical, snapshotHash, duplicateCount, err := canonicalSourceKeys(rows, keyColumns)
-	return snapshotHash, len(canonical), duplicateCount, err
-}
-
-// ReconcileOrphans stages the immutable source-key snapshot, computes a target
-// anti-join, applies safety gates, and optionally deletes only target-only keys.
-func (w *SQLServerWriter) ReconcileOrphans(ctx context.Context, input OrphanReconcileInput) (OrphanReconcileResult, error) {
-	result := OrphanReconcileResult{}
-	if input.SnapshotID == "" || !config.IsSQLIdentifier(input.TargetTable) || len(input.StorageKeyColumns) == 0 {
-		return result, fmt.Errorf("invalid orphan reconciliation input")
-	}
-	for _, column := range input.StorageKeyColumns {
-		if !config.IsSQLIdentifier(column) {
-			return result, fmt.Errorf("invalid storage key column %q", column)
-		}
-	}
-	canonicalRows, snapshotHash, duplicates, err := canonicalSourceKeys(input.SourceRows, input.StorageKeyColumns)
-	if err != nil {
-		return result, err
-	}
-	result.SnapshotHash = snapshotHash
-	result.SourceCount = int64(len(canonicalRows))
-	result.DuplicateKeys = duplicates
-
-	db, databaseName, err := w.openSQL(ctx)
-	if err != nil {
-		return result, err
-	}
-	// db is the shared SQL Server connection; do NOT close it here.
-	// （原因：openSQL 返回全局 db.DB，Close 会关闭主连接）
-
-	stagingTable := "snapshot_keys_" + snapshotHash[:16]
-	if err := createSourceKeyStaging(ctx, db, databaseName, input.TargetTable, stagingTable, input.StorageKeyColumns); err != nil {
-		return result, err
-	}
-	defer func() {
-		_, _ = db.ExecContext(context.Background(), "IF OBJECT_ID(N'dbo."+stagingTable+"', 'U') IS NOT NULL DROP TABLE dbo."+stagingTable)
-	}()
-
-	// Insert canonical source keys directly into the staging table
-	// (plain INSERT, not the writer's staging MERGE path).
-	// （原因：source key 表不是业务表，直接批量 INSERT 即可）
-	written, err := batchInsertSourceKeys(ctx, db, stagingTable, canonicalRows, input.StorageKeyColumns)
-	if err != nil || written != len(canonicalRows) {
-		return result, fmt.Errorf("stage source keys: written=%d expected=%d: %w", written, len(canonicalRows), err)
-	}
-	if err := db.GetContext(ctx, &result.TargetCount, "SELECT COUNT(*) FROM "+input.TargetTable+""); err != nil {
-		return result, fmt.Errorf("count target table: %w", err)
-	}
-	orphans, err := queryOrphanKeys(ctx, db, input.TargetTable, stagingTable, input.StorageKeyColumns)
-	if err != nil {
-		return result, err
-	}
-	result.OrphanRows = orphans
-	result.OrphanCount = int64(len(orphans))
-
-	safety := EvaluateOrphanDelete(OrphanSafetyInput{
-		SourceCount: result.SourceCount, PreviousSourceCount: input.PreviousSourceCount,
-		TargetCount: result.TargetCount, OrphanCount: result.OrphanCount,
-		DuplicateKeys: result.DuplicateKeys,
-	})
-	result.Decision, result.Reason = safety.Decision, safety.Reason
-	if !input.ExecuteDelete {
-		return result, nil
-	}
-	if safety.Decision == OrphanDeleteBlocked {
-		return result, fmt.Errorf("orphan delete blocked: %s", safety.Reason)
-	}
-	if safety.Decision == OrphanDeleteApprovalRequired {
-		if err := gormdb.ConsumeOrphanDeleteApproval(
-			input.SnapshotID, input.TargetTable, snapshotHash, result.OrphanCount,
-		); err != nil {
-			return result, fmt.Errorf("orphan delete approval required: %w", err)
-		}
-	}
-	deleted, err := w.DeleteKeys(ctx, input.TargetTable, orphans, input.StorageKeyColumns)
-	if err != nil {
-		return result, err
-	}
-	result.DeletedCount = deleted
-	if int64(deleted) != result.OrphanCount {
-		return result, fmt.Errorf("orphan delete incomplete: deleted=%d expected=%d", deleted, result.OrphanCount)
-	}
-	return result, nil
-}
 
 func lookupCaseInsensitive(row map[string]interface{}, column string) interface{} {
 	if value, ok := row[column]; ok {
@@ -325,39 +222,4 @@ func renderKeyLiteral(value interface{}) string {
 		s := fmt.Sprintf("%v", val)
 		return "N'" + strings.ReplaceAll(s, "'", "''") + "'"
 	}
-}
-
-func queryOrphanKeys(ctx context.Context, db *sqlx.DB, targetTable, stagingTable string, keyColumns []string) ([]map[string]interface{}, error) {
-	selectColumns := make([]string, len(keyColumns))
-	joins := make([]string, len(keyColumns))
-	for i, column := range keyColumns {
-		selectColumns[i] = "t." + column + ""
-		joins[i] = "t." + column + " = s." + column + ""
-	}
-	query := fmt.Sprintf(
-		"SELECT %s FROM %s t LEFT JOIN %s s ON %s WHERE s.%s IS NULL",
-		strings.Join(selectColumns, ", "), targetTable, stagingTable, strings.Join(joins, " AND "), keyColumns[0],
-	)
-	rows, err := db.QueryxContext(ctx, query)
-	if err != nil {
-		return nil, fmt.Errorf("query target-only keys: %w", err)
-	}
-	defer rows.Close()
-	result := []map[string]interface{}{}
-	for rows.Next() {
-		values, err := rows.SliceScan()
-		if err != nil {
-			return nil, err
-		}
-		item := make(map[string]interface{}, len(keyColumns))
-		for i, column := range keyColumns {
-			if bytesValue, ok := values[i].([]byte); ok {
-				item[column] = string(bytesValue)
-			} else {
-				item[column] = values[i]
-			}
-		}
-		result = append(result, item)
-	}
-	return result, rows.Err()
 }

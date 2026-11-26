@@ -115,50 +115,12 @@ func AutoMigrate() error {
 		&ScheduleRun{},
 		&Checkpoint{},
 		&SnapshotMeta{},
-		&OrphanDeleteApproval{},
 		&FormSetting{},
 		&FormQueryConfig{},
 		&WebhookConfig{},
 		&ConfigSnapshot{},
 		&FormQueryTemplate{},
 	)
-}
-
-func CreateOrphanDeleteApproval(approval *OrphanDeleteApproval) error {
-	if DB == nil {
-		return fmt.Errorf("gorm database not initialized")
-	}
-	if approval == nil || approval.SnapshotID == "" || approval.TargetTable == "" || len(approval.SnapshotHash) != 64 || approval.ExpectedOrphanCount < 0 || approval.Approver == "" || approval.Reason == "" {
-		return fmt.Errorf("invalid orphan delete approval")
-	}
-	if err := DB.Create(approval).Error; err != nil {
-		return fmt.Errorf("create orphan delete approval: %w", err)
-	}
-	return nil
-}
-
-func ConsumeOrphanDeleteApproval(snapshotID, targetTable, snapshotHash string, expectedCount int64) error {
-	if DB == nil {
-		return fmt.Errorf("gorm database not initialized")
-	}
-	return DB.Transaction(func(tx *gorm.DB) error {
-		var approval OrphanDeleteApproval
-		if err := tx.Where(
-			"snapshot_id = ? AND target_table = ? AND snapshot_hash = ? AND expected_orphan_count = ? AND used_at IS NULL",
-			snapshotID, targetTable, snapshotHash, expectedCount,
-		).First(&approval).Error; err != nil {
-			return fmt.Errorf("load unused orphan delete approval: %w", err)
-		}
-		now := time.Now()
-		result := tx.Model(&OrphanDeleteApproval{}).Where("id = ? AND used_at IS NULL", approval.ID).Update("used_at", now)
-		if result.Error != nil {
-			return fmt.Errorf("consume orphan delete approval: %w", result.Error)
-		}
-		if result.RowsAffected != 1 {
-			return fmt.Errorf("orphan delete approval already used")
-		}
-		return nil
-	})
 }
 
 // CreateSyncRun creates a new sync run record.

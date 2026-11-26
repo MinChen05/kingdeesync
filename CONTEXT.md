@@ -44,10 +44,10 @@
 | 术语 | 定义 | 代码锚点 |
 |---|---|---|
 | **Staging + MERGE** | 写入模式：批次先落 staging 表，再 MERGE 进目标表。已存在主键数须在 MERGE **前**统计，否则 `inserted` 恒为 0。 | `sqlserver_writer.go` |
-| **孤儿数据（Orphan）** | 目标表中存在、但金蝶源侧快照中已不存在的记录。 | `orphan_reconcile.go`（注：孤儿清理的两套实现均无生产调用点，见 issue #8） |
-| **孤儿清理（Orphan Delete）** | 删除孤儿数据的动作，必须先过安全评估，决策三态：`blocked / auto_approved / approval_required`。输入含源计数、上次源计数、目标计数、重复键、部分写入标志等。 | `orphan_safety.go:EvaluateOrphanDelete` |
-| **完整性门控（Write-Complete Gate）** | 只有写入完整（`inserted + updated` 达标）的运行才允许孤儿清理，防止半量写入误判出大量孤儿。 | `isWriteComplete`（`1631797`） |
-| **安全帽（Safety Cap）** | 孤儿删除量超过比例上限（10%）时阻断，要求人工审批。 | `cursor_orphan.go` |
+| **孤儿数据（Orphan）** | 目标表中存在、但金蝶源侧快照中已不存在的记录。 | `cursor_orphan.go`（游标域）、`snapshot.go` + `sqlserver_writer.go:DeleteOrphaned`（快照域） |
+| **孤儿清理（Orphan Delete）** | 删除孤儿数据的动作，仅在全量同步触发，双活路径：游标域 `sourceKeyCollector` 在游标分页时把源 PK 累积进 staging 表，收尾反连接删除（`ReconcileAndDelete`）；快照域 `SnapshotManager` 在快照校验为 `validated`（fetched==written 完整性已证明）后经 `DeleteOrphaned` 删除。首版重复实现 `orphan_reconcile.go` 与审批流 `orphan_safety.go` 已于 F2 路线 A 移除（原因：两条活路径已覆盖其全部职责，含比例安全帽）。 | `cursor_orphan.go:ReconcileAndDelete`、`snapshot.go:DeleteOrphaned` |
+| **完整性门控（Write-Complete Gate）** | 只有写入完整（`inserted + updated` 达标）的运行才允许孤儿清理，防止半量写入误判出大量孤儿。 | `isWriteComplete`（`1631797`）、`cursor_orphan.go`（fetched==written==staged 三重对账） |
+| **安全帽（Safety Cap）** | 孤儿删除量超过目标表 10% 时阻断删除并报错，留人工核查（无自动审批通道；快照域以 Validated 状态机门禁替代）。 | `cursor_orphan.go` |
 | **分区日期守卫（Partition Date Guard）** | 按日期分区写入时的防护校验，避免异常日期数据污染分区。 | `partition_date_guard.go` |
 | **抽样校验（Verify Samples）** | 同步后回查目标库抽样记录，生成数据差异报告。 | `verifier.go:VerifySamples` |
 | **脏运行恢复（Stale-Run Recovery）** | 启动时把超过 3 小时仍 `running` 的运行标记为 `failed`，清理 panic 遗留脏数据。 | `RecoverStaleRunningRuns`（`186b1ef`） |

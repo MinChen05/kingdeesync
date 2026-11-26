@@ -140,21 +140,6 @@ type SnapshotMeta struct {
 
 func (SnapshotMeta) TableName() string { return "go_snapshot_meta" }
 
-// OrphanDeleteApproval is a one-time local approval bound to one immutable snapshot.
-type OrphanDeleteApproval struct {
-	ID                  uint       `gorm:"primaryKey" json:"id"`
-	SnapshotID          string     `gorm:"type:varchar(64);not null;uniqueIndex:idx_orphan_approval" json:"snapshot_id"`
-	TargetTable         string     `gorm:"type:varchar(128);not null;uniqueIndex:idx_orphan_approval" json:"target_table"`
-	SnapshotHash        string     `gorm:"type:char(64);not null;uniqueIndex:idx_orphan_approval" json:"snapshot_hash"`
-	ExpectedOrphanCount int64      `gorm:"not null" json:"expected_orphan_count"`
-	Approver            string     `gorm:"type:varchar(128);not null" json:"approver"`
-	Reason              string     `gorm:"type:text;not null" json:"reason"`
-	UsedAt              *time.Time `gorm:"index" json:"used_at,omitempty"`
-	CreatedAt           time.Time  `gorm:"autoCreateTime" json:"created_at"`
-}
-
-func (OrphanDeleteApproval) TableName() string { return "go_orphan_delete_approvals" }
-
 // FormSetting stores per-form override settings (e.g. enabled/disabled).
 type FormSetting struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`

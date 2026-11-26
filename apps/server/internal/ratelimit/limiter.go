@@ -6,6 +6,7 @@ import (
 	"context"
 	"log"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/time/rate"
 )
@@ -22,6 +23,24 @@ type Limiter struct {
 	limit   *rate.Limiter
 	qps     float64
 	enabled bool
+
+	// 观测计数（原因：架构审阅 F5——限流水位此前不可抓取；原子计数不引入锁竞争，
+	// 与读路径的 RLock 分离。语义：consumed=成功取令牌数，waitFailures=等待中被
+	// 取消/超时，denied=Allow() 拒绝数）
+	consumed     atomic.Uint64
+	waitFailures atomic.Uint64
+	denied       atomic.Uint64
+}
+
+// Stats 返回限流器累计观测值与当前配置（enabled=false 时 qps 为 0）。
+func (l *Limiter) Stats() (consumed, waitFailures, denied uint64, qps float64, enabled bool) {
+	if l == nil {
+		return 0, 0, 0, 0, false
+	}
+	l.mu.RLock()
+	qps, enabled = l.qps, l.enabled
+	l.mu.RUnlock()
+	return l.consumed.Load(), l.waitFailures.Load(), l.denied.Load(), qps, enabled
 }
 
 // Config 限流器配置。
@@ -70,7 +89,12 @@ func (l *Limiter) WaitContext(ctx context.Context) error {
 	if !enabled || limit == nil {
 		return nil
 	}
-	return limit.WaitN(ctx, 1)
+	if err := limit.WaitN(ctx, 1); err != nil {
+		l.waitFailures.Add(1)
+		return err
+	}
+	l.consumed.Add(1)
+	return nil
 }
 
 // Allow 判断当前请求是否允许（不阻塞）。
@@ -85,7 +109,12 @@ func (l *Limiter) Allow() bool {
 	if !enabled || limit == nil {
 		return true
 	}
-	return limit.Allow()
+	if !limit.Allow() {
+		l.denied.Add(1)
+		return false
+	}
+	l.consumed.Add(1)
+	return true
 }
 
 // SetQPS 动态调整 QPS。
@@ -170,4 +199,12 @@ func GlobalSetQPS(qps float64) {
 	}
 	mu.Unlock()
 	limiter.SetQPS(qps)
+}
+
+// GlobalStats 返回全局限流器的累计观测值；未初始化时返回零值。
+func GlobalStats() (consumed, waitFailures, denied uint64, qps float64, enabled bool) {
+	mu.Lock()
+	limiter := globalLimiter
+	mu.Unlock()
+	return limiter.Stats()
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/kingdee-sync/go/internal/db"
 	"github.com/kingdee-sync/go/internal/gormdb"
 	"github.com/kingdee-sync/go/internal/kind"
+	"github.com/kingdee-sync/go/internal/metrics"
 )
 
 type SyncStatus string
@@ -1613,6 +1614,19 @@ func (e *SyncEngine) runSync(ctx context.Context, runID string, forms []string, 
 		}
 	}
 	e.mu.Unlock()
+
+	// 运行终态暴露至指标面（原因：架构审阅 F5——预算机制已存在但无指标可观测；
+	// 手动与调度轮全部收口于此，单点覆盖所有路径；放在 e.mu 之外避免锁内做指标写入）
+	formObs := make([]metrics.FormObservation, 0, len(results))
+	for _, s := range results {
+		formObs = append(formObs, metrics.FormObservation{
+			FormName:    s.FormName,
+			Status:      string(s.Status),
+			DurationSec: s.DurationSec,
+		})
+	}
+	metrics.ObserveFormRuns(syncType, formObs)
+	metrics.ObserveRunTerminal(string(result.Status), syncType)
 
 	log.Printf("[%s] Sync completed: status=%s, fetched=%d, inserted=%d, errors=%d, duration=%.2fs",
 		mode, status, totalRecords, totalInserted, totalErrors, result.DurationSec)

@@ -16,12 +16,15 @@ import (
 	"github.com/gin-gonic/gin"
 	v1routes "github.com/kingdee-sync/go/api/routes/v1"
 	"github.com/kingdee-sync/go/internal/api/contract"
+	"github.com/kingdee-sync/go/internal/circuit"
 	"github.com/kingdee-sync/go/internal/config"
 	"github.com/kingdee-sync/go/internal/datasource"
 	"github.com/kingdee-sync/go/internal/db"
 	"github.com/kingdee-sync/go/internal/gormdb"
 	"github.com/kingdee-sync/go/internal/kind"
+	"github.com/kingdee-sync/go/internal/metrics"
 	"github.com/kingdee-sync/go/internal/monitor"
+	"github.com/kingdee-sync/go/internal/ratelimit"
 	runtimecontrol "github.com/kingdee-sync/go/internal/runtime"
 	"github.com/kingdee-sync/go/internal/schedule"
 	"github.com/kingdee-sync/go/internal/syncengine"
@@ -69,6 +72,7 @@ func main() {
 		stale, _ := gormdb.RecoverStaleRunningRuns()
 		if stale > 0 {
 			log.Printf("[INIT] Recovered %d stale running runs to failed status", stale)
+			metrics.ObserveStaleRecoveries(stale)
 		}
 
 		// Seed form queries from form-queries.json if DB is empty
@@ -84,6 +88,7 @@ func main() {
 			log.Printf("Warning: failed to recover abnormal runs: %v", err)
 		} else if recovered > 0 {
 			log.Printf("[RECOVERY] Recovered %d abnormal sync runs on startup", recovered)
+			metrics.ObserveAbnormalRecoveries(recovered)
 		}
 		if plans, err := engine.RecoverPendingAbnormalRuns(context.Background(), false); err != nil {
 			log.Printf("Warning: failed to prepare abnormal recoveries: %v", err)
@@ -150,6 +155,21 @@ func main() {
 	// 排队守卫跳过本轮时也要通知（原因：跳过不产生 run 记录，静默等于监控盲区）
 	schedule.SetGrantQueueSkipNotifier(func(jobName, reason string) {
 		dingTalkNotifier.SendAlert("同步已跳过", fmt.Sprintf("任务 %s\n%s", jobName, reason))
+	})
+
+	// 熔断器/限流器快照接入指标面（拉取时惰性读取，先于首次抓取接入即可）。
+	// （原因：架构审阅 F5；闭包签名用原始类型以保持 metrics 包零 internal 依赖）
+	metrics.ConnectBreaker(func() (float64, float64, float64) {
+		cb := circuit.GetGlobalBreaker()
+		if cb == nil {
+			return -1, 0, 0
+		}
+		counts := cb.Counts()
+		return float64(cb.State()), float64(counts.TotalSuccesses), float64(counts.TotalFailures)
+	})
+	metrics.ConnectRateLimit(func() (float64, float64, float64, float64) {
+		consumed, waitFailures, denied, qps, _ := ratelimit.GlobalStats()
+		return float64(consumed), float64(waitFailures), float64(denied), qps
 	})
 
 	// Start Kingdee session keepalive
@@ -233,6 +253,12 @@ func main() {
 		}
 		c.JSON(200, gin.H{"status": "ready"})
 	})
+
+	// 运维指标（Prometheus 文本抓取端）。
+	// （原因：架构审阅 F5——run 时长与预算关系、熔断状态、限流水位此前无指标面，
+	//  "窗口跑不完"只能事后发现；F1 后 API 仅回环绑定，外部面不可达，
+	//  与 /health /ready 同层挂载，端口策略见 deploy/quadlet/README）
+	r.GET("/metrics", gin.WrapH(metrics.Handler()))
 
 	// Init API routes — v1 endpoints only
 	// Legacy /api/* routes removed (frontend fully migrated to /api/v1/*)

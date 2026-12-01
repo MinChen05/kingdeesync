@@ -139,11 +139,16 @@ func loadFormStats() map[string]formStat {
 		RunID        string `json:"run_id"`
 	}
 	var rows []row
+	// .Table() 不挂 GORM 软删除 scope，显式补 deleted_at 过滤
+	// （原因：2026-12 归档重构——软删行对 Model 查询不可见，但会从这类原生
+	// 查询里漏出来被当成最新表单结果；归档已保证理论上无软删行，此为防御）
 	err := db.Table("go_sync_run_forms").
 		Select("form_name, status, total_records, failed, run_id").
+		Where("deleted_at IS NULL").
 		Where("(form_name, created_at) IN (?)",
 			db.Table("go_sync_run_forms").
 				Select("form_name, MAX(created_at)").
+				Where("deleted_at IS NULL").
 				Group("form_name"),
 		).
 		Find(&rows).Error
@@ -169,6 +174,7 @@ func loadFormStats() map[string]formStat {
 		}
 		if err := db.Table("go_sync_runs").
 			Select("run_id, start_time").
+			Where("deleted_at IS NULL").
 			Where("run_id IN ?", runIDs).
 			Find(&runs).Error; err == nil {
 			for _, r := range runs {

@@ -3,6 +3,7 @@ package v1
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -158,20 +159,29 @@ func getVersion(c *gin.Context) {
 	})
 }
 
+// archiveRetentionMin/Max：服务端保留期硬边界（原因：防误传极小值清空排障
+// 现场，或误传巨值让归档失去意义；前端 InputNumber 的 30–730 是其子集）。
+const (
+	archiveRetentionMin = 7
+	archiveRetentionMax = 3650
+)
+
+// archiveSystem 手动归档入口 — 委托 gormdb.ArchiveOldData 完成级联物理删除，
+// 确有删除时收缩 SQLite 文件。响应字段在旧版三字段基础上只增不改，
+// 前端 MaintenancePanel 无需变更（原因：2026-12 归档重构，缺陷清单见 archive.go 注释）。
 func archiveSystem(c *gin.Context) {
 	var body struct {
 		DaysToKeep int `json:"days_to_keep"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil || body.DaysToKeep <= 0 {
+	if err := c.ShouldBindJSON(&body); err != nil || body.DaysToKeep < archiveRetentionMin || body.DaysToKeep > archiveRetentionMax {
 		WriteProblem(c, http.StatusBadRequest, Problem{
 			Code:    contract.CodeInvalidParams,
-			Message: "days_to_keep must be a positive integer",
+			Message: fmt.Sprintf("days_to_keep must be between %d and %d", archiveRetentionMin, archiveRetentionMax),
 		})
 		return
 	}
 
-	db := gormdb.DB
-	if db == nil {
+	if gormdb.DB == nil {
 		WriteProblem(c, http.StatusServiceUnavailable, Problem{
 			Code:    contract.CodeDBNotAvailable,
 			Message: "database not available",
@@ -180,30 +190,42 @@ func archiveSystem(c *gin.Context) {
 	}
 
 	cutoff := time.Now().AddDate(0, 0, -body.DaysToKeep)
+	stats, err := gormdb.ArchiveOldData(cutoff)
+	if err != nil {
+		WriteProblem(c, http.StatusInternalServerError, Problem{
+			Code:    contract.CodeInternalError,
+			Message: "failed to archive: " + err.Error(),
+		})
+		return
+	}
 
-	errResult := db.Where("created_at < ?", cutoff).Delete(&gormdb.SyncError{})
-	if errResult.Error != nil {
-		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    contract.CodeInternalError,
-			Message: "failed to archive errors: " + errResult.Error.Error(),
-		})
-		return
+	vacuumed := false
+	if stats.TotalDeleted() > 0 {
+		// VACUUM 失败不回滚也不报错——数据已删成功，收缩只是空间回收
+		// （原因：宁可响应 vacuumed:false 也不把可重试的空间操作升级成 5xx）
+		if verr := gormdb.Vacuum(); verr != nil {
+			log.Printf("[API] archive: vacuum failed (data already deleted): %v", verr)
+		} else {
+			vacuumed = true
+		}
 	}
-	runResult := db.Where("start_time < ?", cutoff).Delete(&gormdb.SyncRun{})
-	if runResult.Error != nil {
-		WriteProblem(c, http.StatusInternalServerError, Problem{
-			Code:    contract.CodeInternalError,
-			Message: "failed to archive runs: " + runResult.Error.Error(),
-		})
-		return
-	}
+	log.Printf("[API] archive: days_to_keep=%d deleted runs=%d forms=%d errors=%d schedule_runs=%d snapshot_meta=%d checkpoints=%d orphans=%d vacuumed=%t",
+		body.DaysToKeep, stats.RunsDeleted, stats.FormsDeleted, stats.ErrorsDeleted,
+		stats.ScheduleRunsDeleted, stats.SnapshotMetaDeleted, stats.CheckpointsDeleted,
+		stats.OrphansDeleted, vacuumed)
 
 	WriteData(c, http.StatusOK, gin.H{
-		"message":        "archived successfully",
-		"days_to_keep":   body.DaysToKeep,
-		"errors_deleted": errResult.RowsAffected,
-		"runs_deleted":   runResult.RowsAffected,
-		"total_deleted":  errResult.RowsAffected + runResult.RowsAffected,
+		"message":               "archived successfully",
+		"days_to_keep":          body.DaysToKeep,
+		"runs_deleted":          stats.RunsDeleted,
+		"forms_deleted":         stats.FormsDeleted,
+		"errors_deleted":        stats.ErrorsDeleted,
+		"schedule_runs_deleted": stats.ScheduleRunsDeleted,
+		"snapshot_meta_deleted": stats.SnapshotMetaDeleted,
+		"checkpoints_deleted":   stats.CheckpointsDeleted,
+		"orphans_deleted":       stats.OrphansDeleted,
+		"total_deleted":         stats.TotalDeleted(),
+		"vacuumed":              vacuumed,
 	})
 }
 

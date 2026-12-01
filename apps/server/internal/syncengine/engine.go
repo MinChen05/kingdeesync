@@ -58,6 +58,8 @@ type ManualRecoveryNotice struct {
 	OriginalRunID string
 	FormName      string
 	Reason        string
+	// IsNew 标记该通报本次是否首次入库（重复启动不再打日志，见 RecoverPendingAbnormalRuns）
+	IsNew bool
 }
 
 type RecoveryPlan struct {
@@ -591,10 +593,12 @@ func (e *SyncEngine) PrepareRecovery(parentRunID string, dryRun bool) (*Recovery
 			Reason:        "no valid checkpoint; manual recovery required",
 		})
 	}
-	for _, notice := range plan.Notices {
-		if err := gormdb.SaveRecoveryNotice(notice.OriginalRunID, notice.FormName, notice.Reason); err != nil {
+	for i, notice := range plan.Notices {
+		created, err := gormdb.SaveRecoveryNotice(notice.OriginalRunID, notice.FormName, notice.Reason)
+		if err != nil {
 			return nil, err
 		}
+		plan.Notices[i].IsNew = created
 	}
 	if len(plan.Forms) == 0 {
 		return plan, nil
@@ -653,9 +657,12 @@ func (e *SyncEngine) RecoverPendingAbnormalRuns(ctx context.Context, dryRun bool
 		if err != nil {
 			return plans, err
 		}
-		if len(plan.Notices) > 0 {
-			for _, notice := range plan.Notices {
-				log.Printf("[RECOVERY] Manual recovery required: run=%s form=%s reason=%s", notice.OriginalRunID, notice.FormName, notice.Reason)
+		// 仅首次入库的通报打日志：重复启动不再对同一陈旧异常 run 刷屏
+		// （原因：2026-12 审阅——固定噪音造成告警疲劳，淹没真正的新恢复事件；
+		// 通报本身仍每次幂等落库，历史可查不受影响）
+		for _, notice := range plan.Notices {
+			if notice.IsNew {
+				log.Printf("[RECOVERY] Manual recovery required (first notice, tracked in run errors): run=%s form=%s reason=%s", notice.OriginalRunID, notice.FormName, notice.Reason)
 			}
 		}
 		plans = append(plans, *plan)

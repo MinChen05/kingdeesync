@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/robfig/cron/v3"
+
 	v1routes "github.com/kingdee-sync/go/api/routes/v1"
 	"github.com/kingdee-sync/go/internal/api/contract"
 	"github.com/kingdee-sync/go/internal/circuit"
@@ -108,6 +110,40 @@ func main() {
 	// Init scheduler
 	if err := schedule.Init(engine); err != nil {
 		log.Printf("Warning: scheduler init failed: %v", err)
+	}
+
+	// 状态库每日自动归档（原因：2026-12 归档重构——历史堆积此前只能人工记忆
+	// 清理，实测一次手动暴露了级联泄漏/软删占库/不收缩三缺陷；自动化后保留期
+	// 由 config 兜底。02:00 weekly_full 可能仍在跑，任务开始即避让；归档不是
+	// 同步任务，不进 ScheduleJob 表，不出现在排班 UI 的域边界保持干净）
+	archiveCron := cron.New(cron.WithSeconds(), cron.WithChain(cron.Recover(cron.DefaultLogger)))
+	if _, err := archiveCron.AddFunc("0 30 3 * * *", func() {
+		if engine.CurrentRunID() != "" {
+			log.Printf("[ARCHIVE] auto archive skipped: sync run in progress")
+			return
+		}
+		days := config.GetArchiveRetentionDays()
+		stats, err := gormdb.ArchiveOldData(time.Now().AddDate(0, 0, -days))
+		if err != nil {
+			log.Printf("[ARCHIVE] auto archive failed: %v", err)
+			return
+		}
+		vacuumed := false
+		if stats.TotalDeleted() > 0 {
+			if verr := gormdb.Vacuum(); verr != nil {
+				log.Printf("[ARCHIVE] auto archive vacuum failed (data already deleted): %v", verr)
+			} else {
+				vacuumed = true
+			}
+		}
+		log.Printf("[ARCHIVE] auto archive days_to_keep=%d total_deleted=%d vacuumed=%t",
+			days, stats.TotalDeleted(), vacuumed)
+	}); err != nil {
+		log.Printf("Warning: auto archive registration failed: %v", err)
+	} else {
+		archiveCron.Start()
+		defer archiveCron.Stop()
+		log.Println("[ARCHIVE] Auto archive registered: daily 03:30, retention from config (default 90d)")
 	}
 
 	// Register webhook completion hook

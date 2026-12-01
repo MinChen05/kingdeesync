@@ -115,6 +115,12 @@ type Config struct {
 		Port       int    `ini:"port"`
 		CorsOrigin string `ini:"cors_origin"`
 	} `ini:"SERVER"`
+	// System 运维杂项：状态库归档保留期
+	// （原因：2026-12 归档重构引入每日自动归档，保留天数需要可信默认值，
+	// 不再依赖人工每次手填拍脑袋；未配置时 getter 兜底 90 天）
+	System struct {
+		ArchiveRetentionDays int `ini:"archive_retention_days"`
+	} `ini:"SYSTEM"`
 	FormQueries map[string]FormQuery `json:"-"`
 	// IncrementalFields maps table/form name to its modify date field (e.g., "bd_material" -> "FMODIFYDATE")
 	IncrementalFields map[string]string `ini:"-"`
@@ -555,6 +561,28 @@ func GetDBProbeInterval() time.Duration {
 		return 5 * time.Minute
 	}
 	return time.Duration(c.Sync.DBProbeIntervalSecs) * time.Second
+}
+
+// GetArchiveRetentionDays 返回状态库自动归档保留天数；未配置默认 90 天，
+// 越界值钳制回边界（原因：与 API 手动归档的 [7,3650] 校验保持同一口径，
+// 配置文件笔误不得让自动归档变成清空历史的开关）。
+func GetArchiveRetentionDays() int {
+	const (
+		defaultRetention = 90
+		minRetention     = 7
+		maxRetention     = 3650
+	)
+	c := Get()
+	if c == nil || c.System.ArchiveRetentionDays <= 0 {
+		return defaultRetention
+	}
+	if c.System.ArchiveRetentionDays < minRetention {
+		return minRetention
+	}
+	if c.System.ArchiveRetentionDays > maxRetention {
+		return maxRetention
+	}
+	return c.System.ArchiveRetentionDays
 }
 
 // ConfigPath returns the resolved config file path.

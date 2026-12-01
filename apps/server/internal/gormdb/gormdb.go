@@ -583,17 +583,20 @@ func GetCheckpointsForRun(runID string) ([]Checkpoint, error) {
 }
 
 // SaveRecoveryNotice persists a manual-recovery warning once per run/form/reason.
-func SaveRecoveryNotice(runID, formName, reason string) error {
+// created=false 表示同 run/form/reason 的警告此前已入库——调用方据此只在
+// 首次入库时打日志（原因：无 checkpoint 的异常 run 每次启动都会被重新通报，
+// 逐次重复的 [RECOVERY] 日志会把真正的新恢复事件淹没在固定噪音里）。
+func SaveRecoveryNotice(runID, formName, reason string) (created bool, err error) {
 	if DB == nil {
-		return fmt.Errorf("gorm database not initialized")
+		return false, fmt.Errorf("gorm database not initialized")
 	}
 	var existing SyncError
 	query := DB.Where("run_id = ? AND form_name = ? AND level = ? AND message = ?", runID, formName, "warning", reason).First(&existing)
 	if query.Error == nil {
-		return nil
+		return false, nil
 	}
 	if query.Error != gorm.ErrRecordNotFound {
-		return fmt.Errorf("check recovery notice: %w", query.Error)
+		return false, fmt.Errorf("check recovery notice: %w", query.Error)
 	}
 	if err := DB.Create(&SyncError{
 		RunID:    runID,
@@ -602,9 +605,9 @@ func SaveRecoveryNotice(runID, formName, reason string) error {
 		Message:  reason,
 		Detail:   "manual recovery required",
 	}).Error; err != nil {
-		return fmt.Errorf("save recovery notice: %w", err)
+		return false, fmt.Errorf("save recovery notice: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 func ListRecoveryNotices(runID string) ([]SyncError, error) {

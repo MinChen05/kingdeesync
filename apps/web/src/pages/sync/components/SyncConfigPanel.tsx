@@ -1,19 +1,19 @@
 import {
   CheckOutlined,
+  CloseOutlined,
   DatabaseOutlined,
   PlayCircleOutlined,
   StopOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useSearchParams } from '@umijs/max';
-import { Button, Checkbox, Radio, Tag } from 'antd';
+import { Alert, Button, Radio } from 'antd';
 import React, { useEffect, useMemo, useState } from 'react';
+import FormPicker from '@/components/FormPicker';
 import Panel from '@/components/Panel';
-import { FORM_CATEGORIES } from '@/constants/formCategories';
+import QueryState from '@/components/QueryState';
 import type { V1Form } from '@/services/v1';
 import type { SyncMode } from '../types';
-
-const { Group: CheckboxGroup } = Checkbox;
 
 const STORAGE_KEY = 'kingdee-sync-last-config';
 
@@ -43,6 +43,11 @@ const MODE_OPTIONS: {
 interface SyncConfigPanelProps {
   forms: V1Form[];
   formsLoading: boolean;
+  /** 表单列表查询失败态（原因：B8——否则配置面板永久转圈） */
+  formsIsError?: boolean;
+  formsError?: unknown;
+  formsRetry?: () => void;
+  formsRetrying?: boolean;
   status: string;
   starting: boolean;
   stopping: boolean;
@@ -53,6 +58,10 @@ interface SyncConfigPanelProps {
 const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
   forms,
   formsLoading,
+  formsIsError,
+  formsError,
+  formsRetry,
+  formsRetrying,
   status,
   starting,
   stopping,
@@ -62,58 +71,26 @@ const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
   const [searchParams] = useSearchParams();
   const [mode, setMode] = useState<SyncMode>('incremental');
   const [selectedForms, setSelectedForms] = useState<string[]>([]);
+  const [prefillDismissed, setPrefillDismissed] = useState(false);
+
+  // ?forms= 预选清单（原因：监控/详情「重跑该表单」跳来时只静默勾选，
+  // 用户容易没察觉；B5 补醒目横幅把「已预选 → 一键启动」做成闭环）
+  const prefillForms = useMemo(() => {
+    const raw = searchParams.get('forms');
+    if (!raw) return [];
+    return raw
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }, [searchParams]);
 
   const isRunning = status === 'running' || status === 'stopping';
   const controlsLocked = isRunning || starting;
 
-  const categorizedForms = useMemo(() => {
-    const result: {
-      label: string;
-      items: { name: string; enabled: boolean }[];
-    }[] = [];
-    const allKnownForms = new Set<string>();
-
-    for (const cat of Object.values(FORM_CATEGORIES)) {
-      const items = cat.forms.map((name) => {
-        const form = forms.find((item) => item.form_name === name);
-        if (form) allKnownForms.add(name);
-        return { name, enabled: form?.enabled ?? true };
-      });
-      if (items.length > 0) {
-        result.push({ label: cat.label, items });
-      }
-    }
-
-    const others = forms
-      .filter((form) => !allKnownForms.has(form.form_name))
-      .map((form) => ({ name: form.form_name, enabled: form.enabled }));
-    if (others.length > 0) {
-      result.push({ label: '其他', items: others });
-    }
-
-    return result;
-  }, [forms]);
-
-  const allFormNames = useMemo(
-    () => forms.map((form) => form.form_name),
-    [forms],
-  );
-  const allSelected =
-    allFormNames.length > 0 &&
-    allFormNames.every((name) => selectedForms.includes(name));
-  const partiallySelected = selectedForms.length > 0 && !allSelected;
-
   useEffect(() => {
-    const urlForms = searchParams.get('forms');
-    if (urlForms) {
-      const list = urlForms
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean);
-      if (list.length > 0) {
-        setSelectedForms(list);
-        return;
-      }
+    if (prefillForms.length > 0) {
+      setSelectedForms(prefillForms);
+      return;
     }
     try {
       const last = localStorage.getItem(STORAGE_KEY);
@@ -126,7 +103,7 @@ const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
         if (Array.isArray(config.forms)) setSelectedForms(config.forms);
       }
     } catch {}
-  }, [searchParams]);
+  }, [prefillForms]);
 
   const saveLastConfig = () => {
     try {
@@ -145,7 +122,8 @@ const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
   return (
     <Panel
       title="同步配置"
-      loading={formsLoading}
+      // 错误态让位 QueryState 展示（原因：B8——转圈会盖住失败现场）
+      loading={formsLoading && !formsIsError}
       extra={
         <span
           className={`sync-config-state${isRunning ? ' is-active' : ''}`}
@@ -157,6 +135,34 @@ const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
       }
     >
       <div className="sync-config-content">
+        {prefillForms.length > 0 && !prefillDismissed && (
+          <Alert
+            type="info"
+            showIcon
+            className="sync-prefill-banner"
+            message={
+              <span>
+                已按上游入口预选 <strong>{prefillForms.length}</strong>{' '}
+                个表单，可直接启动本轮同步
+              </span>
+            }
+            action={
+              !isRunning && (
+                <Button
+                  type="primary"
+                  size="small"
+                  icon={<PlayCircleOutlined />}
+                  loading={starting}
+                  onClick={handleStart}
+                >
+                  立即同步
+                </Button>
+              )
+            }
+            onClose={() => setPrefillDismissed(true)}
+            closeIcon={<CloseOutlined />}
+          />
+        )}
         <section
           className="sync-config-section"
           aria-labelledby="sync-mode-title"
@@ -202,94 +208,24 @@ const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
               <span className="sync-section-eyebrow">02</span>
               <span id="sync-forms-title">同步范围</span>
             </div>
-            <Checkbox
-              checked={allSelected}
-              indeterminate={partiallySelected}
-              onChange={(event) =>
-                setSelectedForms(event.target.checked ? allFormNames : [])
-              }
-              disabled={controlsLocked}
-            >
-              全选
-            </Checkbox>
           </div>
 
-          <div className="sync-form-categories">
-            {categorizedForms.map((category) => {
-              const categoryNames = category.items.map((item) => item.name);
-              const enabledNames = category.items
-                .filter((item) => item.enabled)
-                .map((item) => item.name);
-              const selectedCount = categoryNames.filter((name) =>
-                selectedForms.includes(name),
-              ).length;
-              const categorySelected =
-                enabledNames.length > 0 &&
-                enabledNames.every((name) => selectedForms.includes(name));
-              return (
-                <div key={category.label} className="sync-form-category">
-                  <div className="sync-form-category-header">
-                    <Checkbox
-                      checked={categorySelected}
-                      indeterminate={selectedCount > 0 && !categorySelected}
-                      disabled={controlsLocked || enabledNames.length === 0}
-                      onChange={(event) => {
-                        const kept = selectedForms.filter(
-                          (name) => !categoryNames.includes(name),
-                        );
-                        setSelectedForms(
-                          event.target.checked
-                            ? [...kept, ...enabledNames]
-                            : kept,
-                        );
-                      }}
-                    >
-                      {category.label}
-                    </Checkbox>
-                    <Tag bordered={false}>
-                      {selectedCount}/{category.items.length}
-                    </Tag>
-                  </div>
-                  <CheckboxGroup
-                    value={selectedForms.filter((name) =>
-                      categoryNames.includes(name),
-                    )}
-                    onChange={(values) => {
-                      const kept = selectedForms.filter(
-                        (name) => !categoryNames.includes(name),
-                      );
-                      setSelectedForms([...kept, ...(values as string[])]);
-                    }}
-                    disabled={controlsLocked}
-                    className="sync-form-options"
-                  >
-                    {category.items.map((item) => (
-                      <Checkbox
-                        key={item.name}
-                        value={item.name}
-                        disabled={!item.enabled || controlsLocked}
-                      >
-                        <span>{item.name}</span>
-                        {!item.enabled && <small>已停用</small>}
-                      </Checkbox>
-                    ))}
-                  </CheckboxGroup>
-                </div>
-              );
-            })}
-          </div>
-          <div className="sync-selection-summary" aria-live="polite">
-            <span>
-              {selectedForms.length > 0
-                ? `已选择 ${selectedForms.length} 个表单`
-                : '未指定表单'}
-            </span>
-            <span>
-              {selectedForms.length > 0
-                ? `共 ${allFormNames.length} 个可选`
-                : '将同步全部已启用表单'}
-            </span>
-          </div>
+          {/* B7 统一：分类归组/全选/已选计数/空选语义收敛到 FormPicker，
+              与调度任务编辑抽屉共用同一实现（原因：曾两份近似拷贝漂移，
+              「其他」分类行为两处不一致过）；B8：失败态可见可重试 */}
+          <QueryState
+            isError={formsIsError}
+            error={formsError}
+            onRetry={formsRetry}
+            isRetrying={formsRetrying}
+          >
+            <FormPicker
+              forms={forms}
+              value={selectedForms}
+              onChange={setSelectedForms}
+              disabled={controlsLocked}
+            />
+          </QueryState>
         </section>
 
         <div className="sync-actions">

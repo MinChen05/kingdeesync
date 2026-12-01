@@ -2,7 +2,6 @@
   min-width: 0;
 }
 
-.monitor-analysis-grid,
 .monitor-secondary-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -200,8 +199,7 @@
   }
 }
 
-.monitor-log-table,
-.monitor-recent-table {
+.monitor-log-table {
   .ant-table-container {
     border: 1px solid var(--tk-border);
     border-radius: 8px;
@@ -636,10 +634,6 @@
 }
 
 @media (min-width: 1280px) {
-  .monitor-analysis-grid {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  }
-
   .monitor-secondary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

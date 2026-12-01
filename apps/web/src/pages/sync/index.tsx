@@ -1,9 +1,8 @@
 import { App } from 'antd';
 import React, { useState } from 'react';
 import PageHeader from '@/components/PageHeader';
-import { ApiProblemError } from '@/services/v1';
 import { errorMessage } from '@/utils/errorMessage';
-import { grantQueueMessage, isGrantQueueBusyError } from '@/utils/syncError';
+import { startSyncNotice } from '@/utils/syncError';
 import LastSyncSummary from './components/LastSyncSummary';
 import SyncConfigPanel from './components/SyncConfigPanel';
 import SyncLogViewer from './components/SyncLogViewer';
@@ -17,6 +16,10 @@ const SyncPage: React.FC = () => {
   const {
     forms,
     formsLoading,
+    formsIsError,
+    formsError,
+    formsRetry,
+    formsRetrying,
     status,
     logs,
     lastRun,
@@ -25,10 +28,7 @@ const SyncPage: React.FC = () => {
     starting,
     stopSync,
   } = useSyncPage();
-  const [clearLogs, setClearLogs] = useState(false);
   const [stopping, setStopping] = useState(false);
-
-  const displayLogs = clearLogs ? [] : logs;
 
   const handleStart = async (mode: SyncMode, selectedForms: string[]) => {
     try {
@@ -38,17 +38,11 @@ const SyncPage: React.FC = () => {
       });
       message.success('同步任务已启动');
     } catch (err) {
-      // 409 有两种语义：已有任务在跑 / 目标库内存授予排队被守卫拦截，
-      // 等待方向完全不同，须按错误码区分（原因：授予排队拥堵提示"稍后再试"会误导排障）
-      if (isGrantQueueBusyError(err)) {
-        message.warning(
-          grantQueueMessage(err, '目标库内存授予排队拥堵，本轮已拦截'),
-        );
-      } else if (err instanceof ApiProblemError && err.status === 409) {
-        message.warning('已有同步任务正在运行，请稍后再试');
-      } else {
-        message.error(errorMessage(err) || '启动同步失败');
-      }
+      // 409 双语义分流（排队守卫 vs 已有任务在跑）收敛到 startSyncNotice，
+      // 与调度页「立即执行」共用（原因：B6——两处 if 链曾各写一份易漂移）
+      const notice = startSyncNotice(err);
+      if (notice.level === 'warning') message.warning(notice.text);
+      else message.error(notice.text);
     }
   };
 
@@ -67,11 +61,6 @@ const SyncPage: React.FC = () => {
     }
   };
 
-  const handleClearLogs = () => {
-    setClearLogs(true);
-    setTimeout(() => setClearLogs(false), 1000);
-  };
-
   return (
     <div className="page-stack sync-page">
       <PageHeader
@@ -83,6 +72,10 @@ const SyncPage: React.FC = () => {
         <SyncConfigPanel
           forms={forms}
           formsLoading={formsLoading}
+          formsIsError={formsIsError}
+          formsError={formsError}
+          formsRetry={formsRetry}
+          formsRetrying={formsRetrying}
           status={status.status}
           starting={starting}
           stopping={stopping}
@@ -91,7 +84,9 @@ const SyncPage: React.FC = () => {
         />
         <div className="sync-runtime">
           <SyncProgressPanel status={status} />
-          <SyncLogViewer logs={displayLogs} onClear={handleClearLogs} />
+          {/* key 绑定 run_id：切换运行实例时组件重挂载，清空水位/跟随态
+              自然归零（原因：B5 真清空为组件内状态，跨 run 不应残留） */}
+          <SyncLogViewer key={status.run_id || 'idle'} logs={logs} />
         </div>
       </div>
     </div>

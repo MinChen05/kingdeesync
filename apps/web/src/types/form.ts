@@ -11,4 +11,7 @@ export interface FormStat {
   total_records?: number;
   last_sync_time?: string;
   last_status?: string;
+  /** 最近一次错误摘要（原因：统一异常表单组件行内 Tooltip 需要，
+   *  来自 overview.risks.last_error） */
+  last_error?: string;
 }

@@ -30,10 +30,7 @@ const RecentRuns: React.FC<RecentRunsProps> = ({ recent, loading }) => {
       title="最近同步运行"
       loading={loading}
       extra={
-        <Link
-          to="/monitor"
-          style={{ fontSize: 13, color: 'var(--tk-primary)' }}
-        >
+        <Link to="/runs" style={{ fontSize: 13, color: 'var(--tk-primary)' }}>
           查看全部 <ArrowRightOutlined />
         </Link>
       }
@@ -43,7 +40,9 @@ const RecentRuns: React.FC<RecentRunsProps> = ({ recent, loading }) => {
           {recent.map((run) => (
             <Link
               key={run.id || run.run_id || run.start_time}
-              to="/monitor"
+              // 深链到运行详情路由页（原因：原写死跳 /monitor 丢 run_id，
+              // 概览发现失败无法直达对应运行；无 run_id 的旧数据回退列表页）
+              to={run.run_id ? `/runs/${run.run_id}` : '/runs'}
               className="recent-run-row"
               style={{
                 display: 'flex',

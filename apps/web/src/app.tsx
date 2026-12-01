@@ -54,6 +54,7 @@ const menuNameMap: Record<string, string> = {
   grpOperate: '操 作',
   grpConfig: '配 置',
   overview: '系统概览',
+  runs: '运行记录',
   sync: '同步管理',
   schedule: '任务调度',
   data: '数据配置',

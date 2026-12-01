@@ -6,7 +6,7 @@ import {
   PlayCircleOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Button } from 'antd';
+import { Button, Popconfirm } from 'antd';
 import React from 'react';
 import Panel from '@/components/Panel';
 
@@ -34,15 +34,24 @@ const SchedulerControl: React.FC<SchedulerControlProps> = ({
       title="调度器状态"
       extra={
         enabled ? (
-          <Button
-            danger
-            icon={<StopOutlined />}
-            loading={stopping}
-            disabled={starting}
-            onClick={onStop}
+          // 停调度是破坏性操作（所有计划停摆），补确认（原因：B8 统一
+          // 确认策略——破坏性一律 Popconfirm；启停同步等可逆操作保持单击）
+          <Popconfirm
+            title="确定停止自动调度？"
+            description="停止后所有任务不再按计划触发，任务配置会保留。"
+            onConfirm={onStop}
+            okText="停止调度"
+            cancelText="取消"
           >
-            停止调度
-          </Button>
+            <Button
+              danger
+              icon={<StopOutlined />}
+              loading={stopping}
+              disabled={starting}
+            >
+              停止调度
+            </Button>
+          </Popconfirm>
         ) : (
           <Button
             type="primary"

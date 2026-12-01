@@ -324,6 +324,56 @@ export async function createRun(
   });
 }
 
+// ─── Sync 实时状态 / 停止 ───
+
+/**
+ * GET /api/v1/sync/status 返回体。后端按活动 run 快照或落库记录返回，
+ * 无活动任务时返回 404 Problem（调用方按「空闲」处理，不当错误）。
+ * form_stats 保留可选：当前后端两条返回路径均不下发，消费端按缺省处理。
+ */
+export interface V1SyncStatus {
+  run_id: string;
+  status: string;
+  progress: number;
+  current_form: string;
+  message: string;
+  elapsed_seconds: number;
+  started_at: string;
+  form_stats?: {
+    form_name: string;
+    fetched: number;
+    inserted: number;
+    errors: number;
+    duration_sec: number;
+    status: string;
+    error_summary?: string;
+  }[];
+}
+
+/**
+ * 查询同步实时状态；不传 runId 时后端回落到当前活动 run。
+ * 后台轮询务必 skipErrorHandler（原因：后端不可用时 3s 一次会形成 toast 风暴）。
+ */
+export async function getSyncStatus(runId?: string, opts?: V1RequestOpts) {
+  return v1Request<V1SyncStatus>('/api/v1/sync/status', {
+    method: 'GET',
+    params: runId ? { run_id: runId } : undefined,
+    ...(opts || {}),
+  });
+}
+
+/** 停止同步 — POST /api/v1/sync/stop?run_id=xxx，返回 {run_id, status: 'stopping'} */
+export async function stopSync(runId: string, opts?: V1RequestOpts) {
+  return v1Request<{ run_id: string; status: 'stopping' }>(
+    '/api/v1/sync/stop',
+    {
+      method: 'POST',
+      params: { run_id: runId },
+      ...(opts || {}),
+    },
+  );
+}
+
 // ─── Overview ───
 
 export async function getOverview(opts?: V1RequestOpts) {
@@ -335,8 +385,11 @@ export async function getOverview(opts?: V1RequestOpts) {
 
 // ─── Schedules ───
 
-export async function listSchedules() {
-  return v1Request<V1Schedule[]>('/api/v1/schedules', { method: 'GET' });
+export async function listSchedules(opts?: V1RequestOpts) {
+  return v1Request<V1Schedule[]>('/api/v1/schedules', {
+    method: 'GET',
+    ...(opts || {}),
+  });
 }
 
 export async function getSchedulerStatus(opts?: V1RequestOpts) {

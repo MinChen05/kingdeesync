@@ -1,17 +1,17 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@umijs/max';
 import { Button, DatePicker, Select, Table, Typography } from 'antd';
 import type dayjs from 'dayjs';
 import React, { useMemo, useState } from 'react';
 import Panel from '@/components/Panel';
+import QueryState from '@/components/QueryState';
 import SyncStatusTag from '@/components/SyncStatusTag';
 import SyncTypeTag from '@/components/SyncTypeTag';
 import { listRuns } from '@/services/v1';
 import { formatDuration } from '@/utils/format';
 import { toHistoryRun } from '../mappers';
 import type { HistoryRun } from '../types';
-
-import RunDetailDrawer from './RunDetailDrawer';
 
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
@@ -26,6 +26,9 @@ interface HistoryTableProps {
  * （原因：运维人员需要详细追溯历史运行记录）
  */
 const HistoryTable: React.FC<HistoryTableProps> = ({ loading }) => {
+  // 行点击跳 /runs/:runId 路由详情页（原因：原 Drawer 无深链、概览跳转丢
+  // run_id，排障主链断裂；B2 起详情升为路由页，可收藏可后退可从任意页直达）
+  const navigate = useNavigate();
   const [filters, setFilters] = useState({
     status: '',
     syncType: '',
@@ -66,8 +69,6 @@ const HistoryTable: React.FC<HistoryTableProps> = ({ loading }) => {
 
   const data: HistoryRun[] = (req.data?.data ?? []).map(toHistoryRun);
   const total = req.data?.meta?.total ?? 0;
-  // 当前钻取的 run_id（行点击打开详情抽屉）
-  const [detailRunId, setDetailRunId] = useState<string | null>(null);
 
   const columns = [
     {
@@ -160,8 +161,9 @@ const HistoryTable: React.FC<HistoryTableProps> = ({ loading }) => {
         </Button>
       }
       // isFetching：翻页/换筛选时旧数据静止展示会让用户以为没生效而重复点击
-      // （原因：isPending 仅首载为真，2026-12 审阅 F 项）
-      loading={loading || req.isPending || req.isFetching}
+      // （原因：isPending 仅首载为真，2026-12 审阅 F 项）；
+      // isError 让位错误态展示，防止转圈盖住失败现场（原因：B8）
+      loading={(loading || req.isPending || req.isFetching) && !req.isError}
     >
       <fieldset
         className="filter-toolbar monitor-filter-toolbar"
@@ -218,37 +220,41 @@ const HistoryTable: React.FC<HistoryTableProps> = ({ loading }) => {
         </Button>
       </fieldset>
 
-      <Table
-        className="interactive-list monitor-table monitor-history-table"
-        columns={columns}
-        dataSource={data}
-        rowKey="run_id"
-        pagination={{
-          current: page.current,
-          pageSize: page.pageSize,
-          total,
-          showSizeChanger: true,
-          showTotal: (t) => `共 ${t} 条`,
-          onChange: (current, pageSize) => setPage({ current, pageSize }),
-        }}
-        scroll={{ x: 900 }}
-        size="middle"
-        onRow={(record) => ({
-          onClick: () => setDetailRunId(record.run_id),
-          onKeyDown: (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              setDetailRunId(record.run_id);
-            }
-          },
-          tabIndex: 0,
-          'aria-label': `查看运行 ${record.run_id} 的详情`,
-        })}
-      />
-      <RunDetailDrawer
-        runId={detailRunId}
-        onClose={() => setDetailRunId(null)}
-      />
+      {/* B8：列表取数失败展示错误+重试，不再静默空表 */}
+      <QueryState
+        isError={req.isError}
+        error={req.error}
+        onRetry={() => req.refetch()}
+        isRetrying={req.isFetching}
+      >
+        <Table
+          className="interactive-list monitor-table monitor-history-table"
+          columns={columns}
+          dataSource={data}
+          rowKey="run_id"
+          pagination={{
+            current: page.current,
+            pageSize: page.pageSize,
+            total,
+            showSizeChanger: true,
+            showTotal: (t) => `共 ${t} 条`,
+            onChange: (current, pageSize) => setPage({ current, pageSize }),
+          }}
+          scroll={{ x: 900 }}
+          size="middle"
+          onRow={(record) => ({
+            onClick: () => navigate(`/runs/${record.run_id}`),
+            onKeyDown: (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                navigate(`/runs/${record.run_id}`);
+              }
+            },
+            tabIndex: 0,
+            'aria-label': `查看运行 ${record.run_id} 的详情`,
+          })}
+        />
+      </QueryState>
     </Panel>
   );
 };

@@ -4,6 +4,7 @@ import { useSearchParams } from '@umijs/max';
 import { Button, Empty, Table } from 'antd';
 import React, { useMemo, useState } from 'react';
 import Panel from '@/components/Panel';
+import QueryState from '@/components/QueryState';
 import type { V1RunEvent } from '@/services/v1';
 import { listLogs } from '@/services/v1';
 import { LogFilterBar, useLogColumns } from './LogColumns';
@@ -54,7 +55,9 @@ const ErrorLogPanel: React.FC = () => {
           错误日志
         </span>
       }
-      loading={loading && logs.length === 0}
+      // isError 时不能继续转圈盖住错误态（原因：B8——取数失败此前表现为
+      // 永久 loading/空表，「挂了」与「没数据」不可区分）
+      loading={loading && logs.length === 0 && !logsReq.isError}
       extra={
         <Button
           size="small"
@@ -76,27 +79,35 @@ const ErrorLogPanel: React.FC = () => {
         onDaysChange={setDays}
         onClearFocusForm={clearFocusForm}
       />
-      <Table<V1RunEvent>
-        className="monitor-table monitor-log-table"
-        columns={columns}
-        dataSource={logs}
-        rowKey={(record, index) => `${record.created_at}-${index}`}
-        size="small"
-        loading={loading && logs.length > 0}
-        pagination={false}
-        scroll={{ x: 800 }}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="该时间范围内无错误日志"
-            />
-          ),
-        }}
-        expandable={{
-          rowExpandable: () => false, // v1 RunEvent 无 detail 字段
-        }}
-      />
+      {/* B8：错误态可见（带重试），空表由 Table 自身 emptyText 承接 */}
+      <QueryState
+        isError={logsReq.isError}
+        error={logsReq.error}
+        onRetry={() => logsReq.refetch()}
+        isRetrying={logsReq.isFetching}
+      >
+        <Table<V1RunEvent>
+          className="monitor-table monitor-log-table"
+          columns={columns}
+          dataSource={logs}
+          rowKey={(record, index) => `${record.created_at}-${index}`}
+          size="small"
+          loading={loading && logs.length > 0}
+          pagination={false}
+          scroll={{ x: 800 }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="该时间范围内无错误日志"
+              />
+            ),
+          }}
+          expandable={{
+            rowExpandable: () => false, // v1 RunEvent 无 detail 字段
+          }}
+        />
+      </QueryState>
     </Panel>
   );
 };

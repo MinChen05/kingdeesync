@@ -1,14 +1,23 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import type { V1Form, V1Run, V1RunEvent } from '@/services/v1';
-import { createRun, listForms, listRunEvents, listRuns } from '@/services/v1';
+import {
+  ApiProblemError,
+  createRun,
+  getSyncStatus,
+  listForms,
+  listRunEvents,
+  listRuns,
+  stopSync,
+} from '@/services/v1';
 import type { SyncStatusInfo } from './types';
 
 /**
- * Sync 页面数据 Hook — v1 版。
+ * Sync 页面数据 Hook — 全量 v1 版。
  *
- * 使用 v1 API 获取表单列表和运行历史，启动同步通过 v1 createRun。
- * 状态轮询走 GET /api/v1/sync/status（v1 runs 组无实时状态端点），日志走 v1 运行事件。
+ * 表单列表、运行历史、启动（createRun）、状态轮询（GET /api/v1/sync/status）、
+ * 停止（POST /api/v1/sync/stop）与日志（运行事件）均走 services/v1，
+ * 旧 services/api.ts 已随之删除（原因：2026-12 B5 收口双轨请求层）。
  *
  * 启动同步后保存 run_id，后续轮询状态和日志都绑定该 run_id。
  */
@@ -22,21 +31,19 @@ export function useSyncPage() {
   });
   const forms: V1Form[] = formsReq.data ?? [];
 
-  // 同步状态（恒轮询 3s）— 暂用旧接口。
+  // 同步状态（恒轮询 3s）— v1 getSyncStatus。
   // 不传 run_id：后端在无 run_id 时回落当前活动 run（activeTask / CurrentRunID）。
   // 此前 enabled 绑定 activeRunId 导致刷新页面后永不发起查询，接管逻辑失效（原因：修复页面接管）
   const statusReq = useQuery({
     queryKey: ['sync', 'status'],
     queryFn: async () => {
       try {
-        const m = await import('@/services/api');
         // 后台轮询跳过全局错误 toast（原因：后端不可用时 3s 一次会形成 toast 风暴）
-        return await m.getSyncStatus(undefined, { skipErrorHandler: true });
+        return await getSyncStatus(undefined, { skipErrorHandler: true });
       } catch (err) {
-        // 404 = 当前没有活动任务，视为空闲而非错误（原因：后端无活动 run 返回 404 NOT_FOUND）
-        if (
-          (err as { response?: { status?: number } })?.response?.status === 404
-        ) {
+        // 404 = 当前没有活动任务，视为空闲而非错误（原因：后端无活动 run 返回
+        // 404 Problem，v1 层归一化为 ApiProblemError）
+        if (err instanceof ApiProblemError && err.status === 404) {
           return undefined;
         }
         throw err;
@@ -44,7 +51,8 @@ export function useSyncPage() {
     },
     refetchInterval: 3000,
   });
-  const rawStatus = statusReq.data?.data;
+  // v1Request 已解信封，data 即状态对象本体（旧代码的 .data.data 双层解包已不适用）
+  const rawStatus = statusReq.data;
 
   // 进入页面或任务被他端启动时，自动接管当前活动 run 的 run_id（日志查询依赖它）
   useEffect(() => {
@@ -98,18 +106,21 @@ export function useSyncPage() {
     [startMutation],
   );
 
-  // 停止同步 — 暂用旧接口
+  // 停止同步 — v1 stopSync
   const doStopSync = useCallback(async (runId: string) => {
     // skipErrorHandler：调用方自行弹错，避免双重 toast（原因：同上）
-    await import('@/services/api').then((m) =>
-      m.stopSync(runId, { skipErrorHandler: true }),
-    );
+    await stopSync(runId, { skipErrorHandler: true });
     setActiveRunId('');
   }, []);
 
   return {
     forms,
     formsLoading: formsReq.isPending,
+    // B8：表单列表失败态（否则同步范围面板永久转圈/空分类）
+    formsIsError: formsReq.isError,
+    formsError: formsReq.error,
+    formsRetry: formsReq.refetch,
+    formsRetrying: formsReq.isFetching,
     status,
     logs,
     logsLoading: logsReq.isPending,

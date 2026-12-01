@@ -1,4 +1,9 @@
-import type { SyncFormStatus, SyncStatus } from '@/services/generated-api';
+import type { SyncStatus } from '@/services/generated-api';
+import type { V1SyncStatus } from '@/services/v1';
+
+/** 表单级统计 — 与 v1 getSyncStatus 返回体同源（原因：B5 请求层收口后，
+ *  类型也从 v1 DTO 派生，避免 generated-api 旧形状与实际响应漂移） */
+export type FormStat = NonNullable<V1SyncStatus['form_stats']>[number];
 
 /**
  * 同步模式 — 用户可发起的对外口径仅两种（与后端 runs/schedules 端点校验一致，
@@ -21,8 +26,5 @@ export interface SyncStatusInfo {
   progress: number;
   current_form: string;
   elapsed_seconds: number;
-  form_stats: SyncFormStatus[];
+  form_stats: FormStat[];
 }
-
-/** 表单级统计 */
-export type FormStat = SyncFormStatus;

@@ -1,4 +1,5 @@
 import { ApiProblemError } from '@/services/v1';
+import { errorMessage } from '@/utils/errorMessage';
 
 /**
  * 目标库内存授予排队守卫命中时，v1 写路径（手动触发 / 失败重试）返回的 409 错误码。
@@ -26,4 +27,32 @@ export function grantQueueMessage(err: unknown, fallback: string): string {
     if (msg) return msg;
   }
   return fallback;
+}
+
+export type StartSyncNotice =
+  | { level: 'warning'; text: string }
+  | { level: 'error'; text: string };
+
+/**
+ * 启动同步（手动触发 / 调度「立即执行」）失败的统一分流文案。
+ * 409 有两种语义：已有任务在跑 / 目标库内存授予排队守卫拦截，等待方向
+ * 完全不同（原因：2026-12 审阅「谁 catch 谁弹错」+ docs/adr/0007 排队守卫；
+ * sync 页与 schedule 页共用，避免两处各写一份 if 链漂移）。
+ */
+export function startSyncNotice(err: unknown): StartSyncNotice {
+  if (isGrantQueueBusyError(err)) {
+    return {
+      level: 'warning',
+      text: grantQueueMessage(err, '目标库内存授予排队拥堵，本轮已拦截'),
+    };
+  }
+  if (err instanceof ApiProblemError && err.status === 409) {
+    return { level: 'warning', text: '已有同步任务正在运行，请稍后再试' };
+  }
+  // 通用错误保持 errorMessage 口径（非 v1 结构化错误也要展示原始 message，
+  // 原因：sync/index.test 契约——「服务不可用」这类 Error.message 必须原样弹出）
+  return {
+    level: 'error',
+    text: errorMessage(err).trim() || '启动同步失败',
+  };
 }

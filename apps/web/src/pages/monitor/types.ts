@@ -1,4 +1,7 @@
-import type { HistoryDetailsData, HistoryFormDetails } from '@/services/generated-api';
+import type {
+  HistoryDetailsData,
+  HistoryFormDetails,
+} from '@/services/generated-api';
 
 /** 历史运行记录 */
 export interface HistoryRun {

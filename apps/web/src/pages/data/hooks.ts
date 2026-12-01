@@ -80,6 +80,11 @@ export function useDataPage() {
   return {
     allForms,
     formsLoading: formsReq.isPending,
+    // B8：表单列表失败态透传（后端故障此前表现为空分组假象）
+    formsIsError: formsReq.isError,
+    formsError: formsReq.error,
+    formsRetry: formsReq.refetch,
+    formsRetrying: formsReq.isFetching,
     diagInfo,
     diagLoading: diagReq.isPending,
     statsMap,

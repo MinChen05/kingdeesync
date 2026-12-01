@@ -1,7 +1,8 @@
 import { CheckCircleFilled, PauseCircleOutlined } from '@ant-design/icons';
-import { App, Button, Collapse, Empty, Table } from 'antd';
+import { App, Button, Collapse, Empty, Popconfirm, Table } from 'antd';
 import React, { useMemo, useState } from 'react';
 import Panel from '@/components/Panel';
+import QueryState from '@/components/QueryState';
 import { errorMessage } from '@/utils/errorMessage';
 import type { FormItem, FormStat } from '../types';
 import { useFormColumns } from './FormColumns';
@@ -12,6 +13,11 @@ interface FormsManagerProps {
   forms: FormItem[];
   statsMap: Map<string, FormStat>;
   loading?: boolean;
+  /** 列表查询失败态（原因：B8——后端故障此前表现为空分组假象） */
+  formsIsError?: boolean;
+  formsError?: unknown;
+  formsRetry?: () => void;
+  formsRetrying?: boolean;
   onUpdateForm: (formName: string, enabled: boolean) => Promise<void>;
   onUpdateFormConfig: (
     formName: string,
@@ -28,6 +34,10 @@ const FormsManager: React.FC<FormsManagerProps> = ({
   forms,
   statsMap,
   loading,
+  formsIsError,
+  formsError,
+  formsRetry,
+  formsRetrying,
   onUpdateForm,
   onUpdateFormConfig,
   updatingFormName,
@@ -165,17 +175,35 @@ const FormsManager: React.FC<FormsManagerProps> = ({
             <span className="data-group-errors">{errorCount} 个错误</span>
           )}
         </span>
-        <Button
-          size="small"
-          disabled={list.length === 0 || updatingFormName != null}
-          onClick={(event) => {
-            event.stopPropagation();
-            void handleBatchToggle(list, !enabled);
-          }}
+        {/* 批量启停影响整组表单的同步范围，补确认（原因：B7 统一确认策略
+            ——此前零确认，误点即整组停摆）；外层 span 拦截冒泡防止触发折叠 */}
+        <span
+          onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          {enabled ? '全部禁用' : '全部启用'}
-        </Button>
+          <Popconfirm
+            title={
+              enabled
+                ? `确定禁用「${title}」全部 ${list.length} 个表单？`
+                : `确定启用「${title}」全部 ${list.length} 个表单？`
+            }
+            description={
+              enabled
+                ? '禁用后这些表单不再参与任何同步。'
+                : '启用后这些表单将参与后续同步。'
+            }
+            onConfirm={() => handleBatchToggle(list, !enabled)}
+            okText={enabled ? '全部禁用' : '全部启用'}
+            cancelText="取消"
+          >
+            <Button
+              size="small"
+              disabled={list.length === 0 || updatingFormName != null}
+            >
+              {enabled ? '全部禁用' : '全部启用'}
+            </Button>
+          </Popconfirm>
+        </span>
       </div>
     );
   };
@@ -184,7 +212,8 @@ const FormsManager: React.FC<FormsManagerProps> = ({
     <>
       <Panel
         title="同步范围"
-        loading={loading}
+        // 错误态让位 QueryState 展示（原因：B8——转圈会盖住失败现场）
+        loading={loading && !formsIsError}
         extra={
           <span className="data-panel-caption">
             已启用 {enabledForms.length} · 已停用 {disabledForms.length}
@@ -201,23 +230,31 @@ const FormsManager: React.FC<FormsManagerProps> = ({
           resultCount={filteredCount}
           totalCount={forms.length}
         />
-        <Collapse
-          className="data-form-groups"
-          defaultActiveKey={['enabled', 'disabled']}
-          ghost
-          items={[
-            {
-              key: 'enabled',
-              label: groupHeader('运行中的表单', enabledForms, true),
-              children: renderTable(enabledForms),
-            },
-            {
-              key: 'disabled',
-              label: groupHeader('已停用的表单', disabledForms, false),
-              children: renderTable(disabledForms),
-            },
-          ]}
-        />
+        {/* B8：表单列表取数失败展示错误+重试，不再静默空分组 */}
+        <QueryState
+          isError={formsIsError}
+          error={formsError}
+          onRetry={formsRetry}
+          isRetrying={formsRetrying}
+        >
+          <Collapse
+            className="data-form-groups"
+            defaultActiveKey={['enabled', 'disabled']}
+            ghost
+            items={[
+              {
+                key: 'enabled',
+                label: groupHeader('运行中的表单', enabledForms, true),
+                children: renderTable(enabledForms),
+              },
+              {
+                key: 'disabled',
+                label: groupHeader('已停用的表单', disabledForms, false),
+                children: renderTable(disabledForms),
+              },
+            ]}
+          />
+        </QueryState>
       </Panel>
       <FormConfigDrawer
         visible={configDrawerVisible}

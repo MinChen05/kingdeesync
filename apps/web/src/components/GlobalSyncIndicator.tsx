@@ -4,7 +4,7 @@ import { useNavigate } from '@umijs/max';
 import { App, FloatButton, Space, Tooltip } from 'antd';
 import React, { useEffect, useState } from 'react';
 import type { V1Run } from '@/services/v1';
-import { getOverview } from '@/services/v1';
+import { getOverview, stopSync } from '@/services/v1';
 import type { SyncStatus } from './SyncStatusContent';
 import {
   SyncStatusContent,
@@ -93,7 +93,9 @@ const GlobalSyncIndicator: React.FC = () => {
 
   const stopMutation = useMutation({
     mutationFn: async (runId: string) => {
-      await import('@/services/api').then((m) => m.stopSync(runId));
+      // skipErrorHandler：本组件 onError 已弹「停止同步失败」，全局再弹即双重
+      // toast（原因：2026-12 B5/B8「谁 catch 谁弹错」约定）
+      await stopSync(runId, { skipErrorHandler: true });
     },
     onSuccess: () => message.success('同步已停止'),
     onError: () => message.error('停止同步失败'),

@@ -1,12 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { request } from '@umijs/max';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  getOverview,
-  listRuns,
-  getRun,
-  listSchedules,
-  createSchedule,
   ApiProblemError,
+  createSchedule,
+  getOverview,
+  getRun,
+  getSyncStatus,
+  listRuns,
+  listSchedules,
+  stopSync,
 } from './v1';
 
 vi.mock('@umijs/max', () => ({
@@ -33,7 +35,9 @@ describe('v1 客户端', () => {
 
     const result = await getOverview();
     expect(result.today.sync_count).toBe(5);
-    expect(requestMock).toHaveBeenCalledWith('/api/v1/overview', { method: 'GET' });
+    expect(requestMock).toHaveBeenCalledWith('/api/v1/overview', {
+      method: 'GET',
+    });
   });
 
   it('listRuns 请求 /api/v1/runs 并返回 data + meta', async () => {
@@ -63,7 +67,16 @@ describe('v1 客户端', () => {
 
   it('listSchedules 返回调度列表', async () => {
     requestMock.mockResolvedValue({
-      data: [{ id: 1, name: 'test', cron_expr: '0 * * * *', sync_type: 'incremental', forms: '', enabled: true }],
+      data: [
+        {
+          id: 1,
+          name: 'test',
+          cron_expr: '0 * * * *',
+          sync_type: 'incremental',
+          forms: '',
+          enabled: true,
+        },
+      ],
     });
 
     const result = await listSchedules();
@@ -73,7 +86,14 @@ describe('v1 客户端', () => {
 
   it('createSchedule 发送 POST 并返回创建的调度', async () => {
     requestMock.mockResolvedValue({
-      data: { id: 2, name: 'new-job', cron_expr: '0 */20 * * * *', sync_type: 'full', forms: '', enabled: true },
+      data: {
+        id: 2,
+        name: 'new-job',
+        cron_expr: '0 */20 * * * *',
+        sync_type: 'full',
+        forms: '',
+        enabled: true,
+      },
     });
 
     const result = await createSchedule({
@@ -110,5 +130,49 @@ describe('v1 客户端', () => {
     expect(err.status).toBe(500);
     expect(err.code).toBe('INTERNAL');
     expect(err.message).toBe('something broke');
+  });
+
+  // B5 迁移：sync 状态/停止自旧 services/api.ts 收编进 v1（契约测试随迁）
+  it('getSyncStatus 不带 run_id 时省略参数，解包 data', async () => {
+    requestMock.mockResolvedValue({
+      data: {
+        run_id: 'run-001',
+        status: 'running',
+        progress: 40,
+        current_form: '物料',
+        message: '',
+        elapsed_seconds: 12,
+        started_at: '2026-12-01 10:00:00',
+      },
+    });
+    const result = await getSyncStatus(undefined, { skipErrorHandler: true });
+    expect(result.run_id).toBe('run-001');
+    expect(requestMock).toHaveBeenCalledWith('/api/v1/sync/status', {
+      method: 'GET',
+      params: undefined,
+      skipErrorHandler: true,
+    });
+  });
+
+  it('stopSync 必须把 run_id 挂在 query 上', async () => {
+    requestMock.mockResolvedValue({
+      data: { run_id: 'run-001', status: 'stopping' },
+    });
+    await stopSync('run-001');
+    expect(requestMock).toHaveBeenCalledWith('/api/v1/sync/stop', {
+      method: 'POST',
+      params: { run_id: 'run-001' },
+    });
+  });
+
+  it('无活动任务 404 归一化为 ApiProblemError(404)', async () => {
+    requestMock.mockRejectedValue({
+      response: {
+        status: 404,
+        data: { error: { code: 'NOT_FOUND', message: 'no active sync run' } },
+      },
+    });
+    await expect(getSyncStatus()).rejects.toBeInstanceOf(ApiProblemError);
+    await expect(getSyncStatus()).rejects.toMatchObject({ status: 404 });
   });
 });

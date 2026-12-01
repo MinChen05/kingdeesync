@@ -29,6 +29,10 @@ type PageState = ReturnType<typeof useSyncPage>;
 const basePageState: PageState = {
   forms: [],
   formsLoading: false,
+  formsIsError: false,
+  formsError: null,
+  formsRetry: vi.fn(),
+  formsRetrying: false,
   status: {
     run_id: '',
     status: 'idle',

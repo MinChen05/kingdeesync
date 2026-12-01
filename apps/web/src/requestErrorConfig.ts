@@ -3,12 +3,13 @@ import type { MessageInstance } from 'antd/es/message/interface';
 import type { NotificationInstance } from 'antd/es/notification/interface';
 
 // 错误处理方案： 错误类型
+// REDIRECT(9) 分支已移除：本项目无登录体系，跳 /user/login 是脚手架死代码，
+// 保留会让未知 showType 把用户甩向不存在的路由（原因：B9 清理）
 enum ErrorShowType {
   SILENT = 0,
   WARN_MESSAGE = 1,
   ERROR_MESSAGE = 2,
   NOTIFICATION = 3,
-  REDIRECT = 9,
 }
 // 与后端约定的响应数据格式（支持 ok 和 success 两种字段名）
 interface ResponseStructure {
@@ -44,7 +45,9 @@ export function registerMessageInstance(
  */
 function getMessage(): MessageInstance {
   if (messageInstance) return messageInstance;
-  throw new Error('messageInstance not registered. RequestErrorBridge must be rendered inside <App>.');
+  throw new Error(
+    'messageInstance not registered. RequestErrorBridge must be rendered inside <App>.',
+  );
 }
 
 /**
@@ -52,7 +55,9 @@ function getMessage(): MessageInstance {
  */
 function getNotification(): NotificationInstance {
   if (notificationInstance) return notificationInstance;
-  throw new Error('notificationInstance not registered. RequestErrorBridge must be rendered inside <App>.');
+  throw new Error(
+    'notificationInstance not registered. RequestErrorBridge must be rendered inside <App>.',
+  );
 }
 
 /**
@@ -111,7 +116,14 @@ export const errorConfig: RequestConfig = {
       }
     },
     // 错误接收及处理
-    errorHandler: (error: Error & { response?: { status: number; data?: unknown }; request?: unknown; info?: ResponseStructure }, opts: { skipErrorHandler?: boolean } & Record<string, unknown>) => {
+    errorHandler: (
+      error: Error & {
+        response?: { status: number; data?: unknown };
+        request?: unknown;
+        info?: ResponseStructure;
+      },
+      opts: { skipErrorHandler?: boolean } & Record<string, unknown>,
+    ) => {
       if (opts?.skipErrorHandler) throw error;
       const message = getMessage();
       // 我们的 errorThrower 抛出的错误。
@@ -134,9 +146,6 @@ export const errorConfig: RequestConfig = {
                 message: String(errorCode),
                 description: errorMessage,
               });
-              break;
-            case ErrorShowType.REDIRECT:
-              window.location.href = '/user/login';
               break;
             default:
               message.error(errorMessage);

@@ -152,13 +152,6 @@
     flex: 0 0 auto;
   }
 
-  .schedule-select-all {
-    margin-inline-start: auto;
-    color: var(--tk-muted);
-    font-size: 12px;
-    white-space: nowrap;
-  }
-
   .schedule-batch-bar {
     display: flex;
     min-height: 40px;
@@ -204,88 +197,7 @@
     content: '';
   }
 
-  .schedule-job-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .schedule-job-card {
-    position: relative;
-    display: flex;
-    min-width: 0;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 16px 14px;
-    border: 1px solid var(--tk-border);
-    border-radius: var(--schedule-radius);
-    outline: none;
-    background: var(--tk-surface);
-    transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
-  }
-
-  .schedule-job-card:hover {
-    border-color: var(--tk-primary);
-    transform: translateY(-1px);
-  }
-
-  .schedule-job-card:has(.schedule-job-main:focus-visible) {
-    border-color: var(--tk-primary);
-    box-shadow: 0 0 0 3px var(--tk-primary-soft);
-  }
-
-  .schedule-job-card.is-selected {
-    border-color: var(--tk-primary);
-    background: var(--tk-primary-soft);
-  }
-
-  .schedule-job-card.is-disabled {
-    background: var(--tk-bg);
-  }
-
-  .schedule-job-select {
-    padding-top: 3px;
-  }
-
-  .schedule-job-main {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-    flex-direction: column;
-    gap: 13px;
-    padding: 0;
-    border: 0;
-    outline: none;
-    color: inherit;
-    background: transparent;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .schedule-job-heading {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .schedule-job-name {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .schedule-job-name > strong {
-    overflow: hidden;
-    color: var(--tk-text);
-    font-size: 14px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  // ─── 任务表格（B6：手写卡片列表改 antd Table） ───
 
   .schedule-job-state {
     width: 7px;
@@ -297,13 +209,6 @@
 
   .schedule-job-state.is-enabled {
     background: var(--tk-success);
-  }
-
-  .schedule-job-tags {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 6px;
   }
 
   .schedule-job-badge {
@@ -349,72 +254,6 @@
     background: var(--tk-bg);
   }
 
-  .schedule-job-details {
-    display: grid;
-    grid-template-columns: minmax(130px, 0.9fr) minmax(190px, 1.25fr) minmax(180px, 1.4fr);
-    gap: 16px;
-    padding: 12px 14px;
-    border-radius: 8px;
-    background: var(--tk-bg);
-  }
-
-  .schedule-job-card.is-selected .schedule-job-details {
-    background: var(--tk-surface);
-  }
-
-  .schedule-job-frequency,
-  .schedule-job-next {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 9px;
-  }
-
-  .schedule-job-frequency > .anticon,
-  .schedule-job-next > .anticon {
-    color: var(--tk-muted);
-    font-size: 15px;
-  }
-
-  .schedule-job-frequency > div,
-  .schedule-job-next > div {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .schedule-job-frequency span,
-  .schedule-job-next span,
-  .schedule-job-forms > span {
-    color: var(--tk-dim);
-    font-size: 10px;
-  }
-
-  .schedule-job-frequency strong,
-  .schedule-job-next strong {
-    overflow: hidden;
-    color: var(--tk-text-light);
-    font-size: 11px;
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .schedule-job-forms {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .schedule-job-forms > div {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 5px;
-  }
-
   .schedule-form-chip {
     overflow: hidden;
     max-width: 120px;
@@ -434,17 +273,45 @@
     white-space: nowrap;
   }
 
-  .schedule-job-last-run {
+  .schedule-cell-name {
     display: flex;
+    min-width: 0;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: -4px;
-    color: var(--tk-dim);
-    font-size: 10px;
+    gap: 8px;
   }
 
-  .schedule-job-last-run > span:last-child {
+  .schedule-cell-name__text.ant-btn-link {
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    color: var(--tk-text);
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .schedule-cell-name__text.ant-btn-link:hover {
+    color: var(--tk-primary);
+  }
+
+  .schedule-cell-forms {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .schedule-cell-last {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--tk-dim);
+    font-size: 11px;
+  }
+
+  .schedule-cell-last__status {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -452,35 +319,36 @@
     text-transform: capitalize;
   }
 
-  .schedule-job-last-run > span.is-success {
+  .schedule-cell-last__status.is-success {
     color: var(--tk-success);
   }
 
-  .schedule-job-last-run > span.is-failed {
+  .schedule-cell-last__status.is-failed {
     color: var(--tk-error);
   }
 
-  .schedule-job-actions {
-    display: flex;
-    flex: 0 0 auto;
+  .schedule-cell-actions {
+    display: inline-flex;
     align-items: center;
     gap: 2px;
-    margin-top: -5px;
-    margin-right: -5px;
   }
 
-  .schedule-job-actions .ant-btn {
+  .schedule-cell-actions .ant-btn {
     color: var(--tk-muted);
   }
 
-  .schedule-job-actions .ant-btn:hover {
+  .schedule-cell-actions .ant-btn:hover {
     color: var(--tk-primary);
     background: var(--tk-primary-soft);
   }
 
-  .schedule-job-actions .ant-btn-dangerous:hover {
+  .schedule-cell-actions .ant-btn-dangerous:hover {
     color: var(--tk-error);
     background: var(--tk-error-soft);
+  }
+
+  .schedule-job-table .ant-table-cell {
+    vertical-align: middle;
   }
 
   .schedule-empty {
@@ -734,106 +602,7 @@
     margin-right: 4px;
   }
 
-  .schedule-drawer-forms {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .schedule-drawer-forms-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 9px 11px;
-    border-radius: 7px;
-    color: var(--tk-dim);
-    background: var(--tk-bg);
-    font-size: 11px;
-  }
-
-  .schedule-drawer-forms-toolbar strong {
-    color: var(--tk-primary);
-  }
-
-  .schedule-drawer-forms-toolbar .ant-checkbox-wrapper {
-    color: var(--tk-muted);
-    font-size: 11px;
-  }
-
-  .schedule-drawer-category-grid {
-    display: grid;
-    min-height: 100px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
-  }
-
-  .schedule-drawer-category {
-    min-width: 0;
-    padding: 10px 11px;
-    border: 1px solid var(--tk-border);
-    border-radius: 8px;
-    background: var(--tk-bg);
-  }
-
-  .schedule-drawer-category-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 7px;
-    padding-bottom: 7px;
-    border-bottom: 1px solid var(--tk-border);
-  }
-
-  .schedule-drawer-category-heading .ant-checkbox-wrapper {
-    color: var(--tk-text);
-    font-size: 11px;
-    font-weight: 600;
-  }
-
-  .schedule-drawer-category-heading > span {
-    color: var(--tk-dim);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 9px;
-  }
-
-  .schedule-drawer-category-options {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .schedule-drawer-category-options .ant-checkbox-wrapper {
-    min-width: 0;
-    min-height: 26px;
-    margin: 0;
-    padding: 2px 3px;
-    border-radius: 4px;
-    color: var(--tk-muted);
-    font-size: 10px;
-  }
-
-  .schedule-drawer-category-options .ant-checkbox-wrapper:hover {
-    background: var(--tk-primary-soft);
-  }
-
-  .schedule-drawer-category-options .ant-checkbox-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .schedule-forms-notice {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 9px 11px;
-    border-radius: 7px;
-    color: var(--tk-primary);
-    background: var(--tk-primary-soft);
-    font-size: 10px;
-  }
+  // 抽屉内表单范围勾选样式随 B7 收敛到 global.less 的 .form-picker
 
   .schedule-form-status-section {
     display: flex;
@@ -904,12 +673,6 @@
       width: 100%;
     }
 
-    .schedule-select-all {
-      display: inline-flex;
-      align-items: center;
-      margin-inline-start: auto;
-    }
-
     .schedule-job-details {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -953,10 +716,6 @@
 
     .schedule-filter-toolbar .ant-segmented-item {
       text-align: center;
-    }
-
-    .schedule-select-all {
-      margin-inline-start: 0;
     }
 
     .schedule-batch-bar {
@@ -1024,8 +783,7 @@
       padding-left: 18px;
     }
 
-    .schedule-sync-type-selector,
-    .schedule-drawer-category-grid {
+    .schedule-sync-type-selector {
       grid-template-columns: 1fr;
     }
 

@@ -14,10 +14,12 @@ import type { SyncStatusInfo, TodayStats } from '../hooks';
 interface HeroStatusProps {
   today: TodayStats;
   status: SyncStatusInfo;
+  /** 概览聚合取数失败：状态与指标皆不可信，不得显示绿色「运行正常」（原因：B9 走查发现的假健康矛盾） */
+  queryFailed?: boolean;
   onSynced: () => void;
 }
 
-type HeroState = 'syncing' | 'healthy' | 'warning';
+type HeroState = 'syncing' | 'healthy' | 'warning' | 'unknown';
 
 const STATE_META: Record<
   HeroState,
@@ -38,14 +40,25 @@ const STATE_META: Record<
     desc: '今日存在失败运行，建议前往监控分析查看详情',
     icon: <WarningFilled />,
   },
+  unknown: {
+    label: '同步状态获取失败',
+    desc: '概览数据暂时无法读取，以下指标可能不完整，请重试或检查后端服务',
+    icon: <WarningFilled />,
+  },
 };
 
-const HeroStatus: React.FC<HeroStatusProps> = ({ today, status, onSynced }) => {
+const HeroStatus: React.FC<HeroStatusProps> = ({
+  today,
+  status,
+  queryFailed,
+  onSynced,
+}) => {
   const { message } = App.useApp();
   const [starting, setStarting] = useState(false);
 
-  const state: HeroState =
-    status.status === 'running'
+  const state: HeroState = queryFailed
+    ? 'unknown'
+    : status.status === 'running'
       ? 'syncing'
       : (today.fail_count || 0) > 0
         ? 'warning'
@@ -81,7 +94,9 @@ const HeroStatus: React.FC<HeroStatusProps> = ({ today, status, onSynced }) => {
         <p className="overview-hero-description">{meta.desc}</p>
         <div className="overview-hero-meta">
           <span>上次同步</span>
-          <strong>{today.last_sync_time || '暂无记录'}</strong>
+          <strong>
+            {queryFailed ? '—' : today.last_sync_time || '暂无记录'}
+          </strong>
         </div>
       </div>
 

@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import type {
   V1HealthItem,
   V1Overview,
-  V1RiskItem,
   V1Run,
   V1TodayStats,
   V1TrendDay,
@@ -32,6 +31,14 @@ export function useOverviewData() {
   const overview: V1Overview = overviewReq.data || EMPTY_OVERVIEW;
 
   return {
+    // 页面级失败态（原因：B8——overview 聚合失败时各面板会集体落回
+    // EMPTY_OVERVIEW 的假零值，「挂了」被伪装成「今天还没同步」）
+    overview: {
+      isError: overviewReq.isError,
+      error: overviewReq.error,
+      retry: overviewReq.refetch,
+      retrying: overviewReq.isFetching,
+    },
     today: {
       data: overview.today,
       loading: overviewReq.isPending,
@@ -66,7 +73,13 @@ export function useOverviewData() {
       loading: overviewReq.isPending,
     },
     topForms: {
-      data: overview.risks,
+      // risks → FormStat：统一喂给共享 ErrorForms 组件（原因：B4 三套
+      // 异常表单实现合一，字段口径在数据层收敛而不是组件层各翻一份）
+      data: overview.risks.map((r) => ({
+        form_name: r.form_name,
+        failed_records: r.failure_count,
+        last_error: r.last_error,
+      })),
       loading: overviewReq.isPending,
     },
     health: {
@@ -146,7 +159,6 @@ export interface HealthStatus {
 }
 
 export type TrendDay = V1TrendDay;
-export type TopForm = V1RiskItem;
 
 /** 最近运行 — 兼容旧组件接口（使用 start_time / task_name / form_name） */
 export interface RecentRun {

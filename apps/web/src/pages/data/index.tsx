@@ -10,6 +10,10 @@ const DataPage: React.FC = () => {
   const {
     allForms,
     formsLoading,
+    formsIsError,
+    formsError,
+    formsRetry,
+    formsRetrying,
     diagInfo,
     diagLoading,
     statsMap,
@@ -45,6 +49,10 @@ const DataPage: React.FC = () => {
         forms={allForms}
         statsMap={statsMap}
         loading={formsLoading}
+        formsIsError={formsIsError}
+        formsError={formsError}
+        formsRetry={formsRetry}
+        formsRetrying={formsRetrying}
         onUpdateForm={handleUpdateForm}
         onUpdateFormConfig={handleUpdateFormConfig}
         updatingFormName={updatingFormName}

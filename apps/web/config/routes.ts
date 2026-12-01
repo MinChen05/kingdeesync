@@ -16,6 +16,19 @@ export default [
     component: './Overview',
   },
   {
+    path: '/runs',
+    name: 'runs',
+    icon: 'history',
+    component: './runs',
+  },
+  {
+    // 动态参数路由必须带完整 path 且不可做成无 path 嵌套父路由
+    // （原因：exportStatic 遍历路由读 path；hideInMenu 防止落入菜单 leftovers）
+    path: '/runs/:runId',
+    component: './runs/detail',
+    hideInMenu: true,
+  },
+  {
     path: '/monitor',
     name: 'monitor',
     icon: 'radarChart',

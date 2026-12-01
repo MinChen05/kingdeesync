@@ -328,109 +328,7 @@
     line-height: 1.6;
   }
 
-  .sync-form-categories {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .sync-form-category {
-    min-width: 0;
-    padding: 11px 12px;
-    border: 1px solid var(--tk-border);
-    border-radius: var(--sync-radius);
-    background: var(--tk-bg);
-  }
-
-  .sync-form-category-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin: -2px 0 8px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--tk-border);
-  }
-
-  .sync-form-category-header .ant-checkbox-wrapper {
-    color: var(--tk-text);
-    font-size: 12px;
-    font-weight: 600;
-  }
-
-  .sync-form-category-header .ant-tag {
-    margin: 0;
-    color: var(--tk-dim);
-    background: var(--tk-surface);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10px;
-  }
-
-  .sync-form-options {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .sync-form-options .ant-checkbox-wrapper {
-    display: flex;
-    min-width: 0;
-    min-height: 28px;
-    margin: 0;
-    padding: 3px 4px;
-    align-items: center;
-    border-radius: 5px;
-    color: var(--tk-muted);
-    font-size: 11px;
-    transition: color 140ms ease, background-color 140ms ease;
-  }
-
-  .sync-form-options .ant-checkbox-wrapper:hover {
-    color: var(--tk-text);
-    background: var(--tk-primary-soft);
-  }
-
-  .sync-form-options .ant-checkbox-wrapper-checked {
-    color: var(--tk-text);
-  }
-
-  .sync-form-options .ant-checkbox-label {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-  }
-
-  .sync-form-options .ant-checkbox-label > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .sync-form-options .ant-checkbox-label small {
-    flex: 0 0 auto;
-    color: var(--tk-dim);
-    font-size: 9px;
-  }
-
-  .sync-selection-summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    color: var(--tk-muted);
-    background: var(--tk-primary-soft);
-    font-size: 11px;
-  }
-
-  .sync-selection-summary > span:first-child {
-    color: var(--tk-primary);
-    font-weight: 600;
-  }
+  // 同步范围分类勾选样式随 B7 收敛到 global.less 的 .form-picker
 
   .sync-actions {
     display: grid;
@@ -913,7 +811,6 @@
     }
 
     .sync-mode-selector,
-    .sync-form-categories,
     .sync-form-progress-list {
       grid-template-columns: 1fr;
     }
@@ -936,12 +833,6 @@
 
     .sync-mode-option.is-selected .sync-mode-option-check {
       transform: translateY(-50%) scale(1);
-    }
-
-    .sync-selection-summary {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: 3px;
     }
 
     .sync-progress-overview {

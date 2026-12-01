@@ -4,30 +4,36 @@ import {
   CopyOutlined,
   FileTextOutlined,
 } from '@ant-design/icons';
-import { App, Button, Tooltip } from 'antd';
+import { App, Button, Space, Tooltip, Typography } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 import Panel from '@/components/Panel';
 import type { V1RunEvent } from '@/services/v1';
 
+const { Text } = Typography;
+
 interface SyncLogViewerProps {
   logs: V1RunEvent[];
-  onClear: () => void;
 }
 
-const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs, onClear }) => {
+const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs }) => {
   const { message } = App.useApp();
   const containerRef = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
+  // 真清空 = 本地水位线：事件流由轮询持续供给，删不掉服务端数据，此前
+  // 「清空后 1 秒伪回流」等于骗用户（原因：2026-12 B5——清空只隐藏已见
+  // 条目，新日志继续进入，并提供显式「继续显示全部」恢复入口）
+  const [hiddenCount, setHiddenCount] = useState(0);
+  const visibleLogs = logs.slice(hiddenCount);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 依赖 logs 是故意的——跟随滚动必须由新日志到达触发，effect 体不读 logs；若无此豁免 biome check --write 会自动删掉 logs 依赖，静默回归「不再自动跟随」（2026-12 审阅 F 项）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 依赖 visibleLogs 是故意的——跟随滚动必须由新日志到达触发，effect 体不读列表内容；若无此豁免 biome check --write 会自动删掉依赖，静默回归「不再自动跟随」（2026-12 审阅 F 项；B5 起随清空语义改绑 visibleLogs）
   useEffect(() => {
     if (following && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [logs, following]);
+  }, [visibleLogs, following]);
 
   const handleCopy = async () => {
-    const text = logs
+    const text = visibleLogs
       .map(
         (log) =>
           `${log.created_at} [${log.level}] ${log.form_name} ${log.message}`,
@@ -65,24 +71,28 @@ const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs, onClear }) => {
       title="运行日志"
       extra={
         <div className="sync-log-actions">
-          <span>{logs.length} 条</span>
+          <span>
+            {hiddenCount > 0
+              ? `${visibleLogs.length} / ${logs.length} 条`
+              : `${logs.length} 条`}
+          </span>
           <Button.Group size="small">
-            <Tooltip title="复制全部日志">
+            <Tooltip title="复制当前视图日志">
               <Button
-                aria-label="复制全部日志"
+                aria-label="复制当前视图日志"
                 icon={<CopyOutlined />}
-                disabled={logs.length === 0}
+                disabled={visibleLogs.length === 0}
                 onClick={handleCopy}
               />
             </Tooltip>
-            <Tooltip title="清空当前视图">
+            <Tooltip title="清空当前视图（新日志会继续进入）">
               <Button
                 aria-label="清空当前日志视图"
                 icon={<ClearOutlined />}
-                disabled={logs.length === 0}
+                disabled={visibleLogs.length === 0}
                 onClick={() => {
-                  setFollowing(true);
-                  onClear();
+                  setHiddenCount(logs.length);
+                  setFollowing(false);
                 }}
               />
             </Tooltip>
@@ -112,14 +122,20 @@ const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs, onClear }) => {
             setFollowing(distanceToBottom < 24);
           }}
         >
-          {logs.length === 0 ? (
+          {visibleLogs.length === 0 ? (
             <div className="sync-log-empty">
               <FileTextOutlined />
-              <strong>暂无运行日志</strong>
-              <span>任务启动后，执行事件将在这里按时间显示</span>
+              <strong>
+                {hiddenCount > 0 ? '已清空当前视图' : '暂无运行日志'}
+              </strong>
+              <span>
+                {hiddenCount > 0
+                  ? '新产生的日志会继续出现在这里'
+                  : '任务启动后，执行事件将在这里按时间显示'}
+              </span>
             </div>
           ) : (
-            logs.map((log, index) => {
+            visibleLogs.map((log, index) => {
               const level = log.level.toLowerCase();
               const tone = ['error', 'warn', 'warning'].includes(level)
                 ? level === 'error'
@@ -144,7 +160,7 @@ const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs, onClear }) => {
             })
           )}
         </div>
-        {!following && logs.length > 0 && (
+        {!following && visibleLogs.length > 0 && (
           <Button
             size="small"
             icon={<ArrowDownOutlined />}
@@ -153,6 +169,25 @@ const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs, onClear }) => {
           >
             回到最新
           </Button>
+        )}
+        {hiddenCount > 0 && (
+          <div className="sync-log-toolbar">
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              已清空 {hiddenCount.toLocaleString()} 条历史日志（仅当前视图）
+            </Text>
+            <Space>
+              <Button
+                size="small"
+                type="link"
+                onClick={() => {
+                  setHiddenCount(0);
+                  setFollowing(true);
+                }}
+              >
+                继续显示全部
+              </Button>
+            </Space>
+          </div>
         )}
       </div>
     </Panel>

@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { getDiagnostics, getOverview, listRuns } from '@/services/v1';
 import type { FormStat } from '@/types/form';
-import { toHistoryRun } from './mappers';
 import type { DiagInfo, StatsSummary } from './types';
 
 const DEFAULT_STATS: StatsSummary = {
@@ -71,20 +70,8 @@ export function useMonitorPage() {
     };
   }, [runsReq.data]);
 
-  // 最近异常（最近 5 条失败/部分运行）
-  const recentErrors = useMemo(
-    () =>
-      (runsReq.data?.data ?? [])
-        .filter(
-          (r) =>
-            r.status === 'failed' ||
-            r.status === 'failed_abnormal_exit' ||
-            r.status === 'partial',
-        )
-        .slice(0, 5)
-        .map(toHistoryRun),
-    [runsReq.data],
-  );
+  // 「最近异常」面板已删除（原因：B4 瘦身——它与同步历史重复且行不可点、
+  // 「查看全部」指向自己；失败运行由 HistoryTable 状态筛选 + /runs/:id 深链承接）
 
   // 异常表单 — 从 overview.risks 获取（后端已按 go_sync_errors 聚合）
   // 与全站 overview 缓存键共用（消费 GlobalSyncIndicator 的 3s 轮询数据）
@@ -118,8 +105,11 @@ export function useMonitorPage() {
   return {
     stats,
     statsLoading: runsReq.isPending,
-    recentErrors,
-    recentErrorsLoading: runsReq.isPending,
+    // B8：30 天统计窗口取数失败态（否则核心指标落回 DEFAULT_STATS 假零值）
+    statsIsError: runsReq.isError,
+    statsError: runsReq.error,
+    statsRetry: runsReq.refetch,
+    statsRetrying: runsReq.isFetching,
     topErrors,
     topErrorsLoading: overviewReq.isPending,
     diagInfo,

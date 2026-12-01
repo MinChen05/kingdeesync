@@ -31,13 +31,6 @@ export interface TrendDay {
   success_rate: number;
 }
 
-/** 近 7 天异常表单 */
-export interface TopForm {
-  form_name: string;
-  failure_count: number;
-  last_error: string;
-}
-
 /** 数据源（与后端 /api/datasources 返回结构对齐） */
 export interface DataSource {
   id: string | number;

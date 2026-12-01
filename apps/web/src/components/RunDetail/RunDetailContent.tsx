@@ -10,13 +10,16 @@ import { RunErrorList } from '@/pages/monitor/components/RunErrorList';
 import { RunSummary } from '@/pages/monitor/components/RunSummary';
 import { RunTimeline } from '@/pages/monitor/components/RunTimeline';
 
-/** 钻取内容体：摘要、表单明细、事件时间线、错误列表（无状态壳，纯渲染） */
-export const RunDetailContent: React.FC<{ detail: RunDetail }> = ({
-  detail,
-}) => (
+/** 钻取内容体：摘要、表单明细、事件时间线、错误列表（无状态壳，纯渲染）。
+ *  compact=Inspector 窄面板形态（原因：Drawer 固定 400px 时视口 media query
+ *  不会触发，KPI 五列截断、明细表横向滚动，须由调用方显式声明容器宽度档） */
+export const RunDetailContent: React.FC<{
+  detail: RunDetail;
+  compact?: boolean;
+}> = ({ detail, compact }) => (
   <div className="monitor-drawer-content">
-    <RunSummary detail={detail} />
-    <FormDetailTable forms={detail.forms || []} />
+    <RunSummary detail={detail} compact={compact} />
+    <FormDetailTable forms={detail.forms || []} compact={compact} />
     <RunTimeline runId={detail.run_id} />
     <RunErrorList errors={detail.errors || []} />
   </div>

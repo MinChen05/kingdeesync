@@ -83,7 +83,7 @@ const InspectorBody: React.FC<{
         emptyText="未找到运行详情"
         skeletonRows={5}
       >
-        {detail ? <RunDetailContent detail={detail} /> : null}
+        {detail ? <RunDetailContent detail={detail} compact /> : null}
       </QueryState>
     </>
   );

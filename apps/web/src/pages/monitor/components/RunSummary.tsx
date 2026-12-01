@@ -17,6 +17,9 @@ const STATUS_COLOR: Record<string, string> = {
 
 interface RunSummaryProps {
   detail: RunDetail;
+  /** Inspector 400px 窄面板形态：KPI 两列、数值缩号、标签精简（原因：
+   *  Drawer 不改变视口宽度，media query 失效，需调用方显式传入） */
+  compact?: boolean;
 }
 
 const KpiCard: React.FC<{
@@ -30,7 +33,7 @@ const KpiCard: React.FC<{
   </div>
 );
 
-const RunSummary: React.FC<RunSummaryProps> = ({ detail }) => {
+const RunSummary: React.FC<RunSummaryProps> = ({ detail, compact }) => {
   const accent = STATUS_COLOR[detail.status] || 'var(--tk-text)';
   const successRate =
     (detail.total_records || 0) > 0
@@ -67,7 +70,9 @@ const RunSummary: React.FC<RunSummaryProps> = ({ detail }) => {
         )}
       </section>
 
-      <div className="monitor-summary-kpis">
+      <div
+        className={`monitor-summary-kpis${compact ? ' monitor-summary-kpis--compact' : ''}`}
+      >
         <KpiCard
           label="总记录"
           value={(detail.total_records || 0).toLocaleString()}
@@ -83,12 +88,12 @@ const RunSummary: React.FC<RunSummaryProps> = ({ detail }) => {
           tone={(detail.failed_records || 0) > 0 ? 'error' : 'neutral'}
         />
         <KpiCard
-          label="成功表单 / 总表单"
+          label={compact ? '表单 成功/总' : '成功表单 / 总表单'}
           value={`${detail.success_forms || 0}/${detail.form_count || 0}`}
           tone="primary"
         />
         <KpiCard
-          label="记录成功率"
+          label={compact ? '成功率' : '记录成功率'}
           value={`${successRate}%`}
           tone={
             successRate === 100

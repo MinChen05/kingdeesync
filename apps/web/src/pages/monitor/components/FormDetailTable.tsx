@@ -8,6 +8,10 @@ const { Text, Paragraph } = Typography;
 
 interface FormDetailTableProps {
   forms: RunFormDetail[];
+  /** Inspector 400px 窄面板形态：只留排障关键字段（表单/状态/总记录/失败），
+   *  撤写入进度条与耗时列、撤 scroll 固定头（原因：media query 不随 Drawer
+   *  宽度触发，六列在 368px 内容宽里横向溢出且固定表头列组错位） */
+  compact?: boolean;
 }
 
 /** 表单状态 → 进度条颜色 */
@@ -19,7 +23,19 @@ const STATUS_BAR_COLOR: Record<string, string> = {
 };
 
 /** 表单明细表格（含成功占比进度条 + 错误展开行） */
-const FormDetailTable: React.FC<FormDetailTableProps> = ({ forms }) => {
+const COMPACT_KEEP_KEYS = ['form_name', 'status', 'total_records', 'failed'];
+/** compact 下收窄定宽列，把空间让给表单名（原因：368px 内容宽减去展开列
+ *  后，沿用全页列宽只剩 ~40px 给表单列，四个汉字竖排） */
+const COMPACT_WIDTHS: Record<string, number> = {
+  status: 72,
+  total_records: 76,
+  failed: 56,
+};
+
+const FormDetailTable: React.FC<FormDetailTableProps> = ({
+  forms,
+  compact,
+}) => {
   const columns = [
     {
       title: '表单',
@@ -103,6 +119,15 @@ const FormDetailTable: React.FC<FormDetailTableProps> = ({ forms }) => {
     },
   ];
 
+  const visibleColumns = compact
+    ? columns
+        .filter((c) => COMPACT_KEEP_KEYS.includes(String(c.key)))
+        .map((c) => ({
+          ...c,
+          width: COMPACT_WIDTHS[String(c.key)] ?? c.width,
+        }))
+    : columns;
+
   return (
     <section className="monitor-form-details" aria-label="运行表单明细">
       <div className="monitor-section-heading">
@@ -111,12 +136,12 @@ const FormDetailTable: React.FC<FormDetailTableProps> = ({ forms }) => {
       </div>
       <Table<RunFormDetail>
         className="monitor-table monitor-form-table"
-        columns={columns}
+        columns={visibleColumns}
         dataSource={forms}
         rowKey="form_name"
         size="small"
         pagination={false}
-        scroll={{ y: 300 }}
+        scroll={compact ? undefined : { y: 300 }}
         expandable={{
           rowExpandable: (r) => !!r.error_message,
           expandedRowRender: (r) => (

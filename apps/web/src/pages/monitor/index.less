@@ -356,6 +356,27 @@
   gap: 10px;
 }
 
+/* Inspector 400px 窄面板（compact，由 RunDetailContent 传入）：
+   两列大数不截断，数值缩号收 padding（原因：Drawer 不改视口宽度，
+   页级 media query 收不到，需类名级形态开关） */
+.monitor-summary-kpis--compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  .monitor-summary-kpi {
+    padding: 10px 12px;
+  }
+
+  .monitor-summary-kpi__value {
+    font-size: 18px;
+  }
+
+  .monitor-summary-kpi__label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .monitor-summary-kpi {
   min-width: 0;
   padding: 14px;

@@ -42,6 +42,82 @@ type TrendDay struct {
 	SuccessRate float64 `json:"success_rate"`
 }
 
+// DailyStat holds one calendar day's run aggregation for the multi-day
+// heatmap (SYNC DECK V3 30 天热图数据源).
+type DailyStat struct {
+	Date      string `json:"date"`
+	SyncCount int    `json:"sync_count"`
+	// 与 TodayStats.FailCount 同口径：failed + failed_abnormal_exit 都算失败
+	//（原因：热图红描边与今日失败数不能两套语义）
+	FailedCount int `json:"failed_count"`
+	Records     int `json:"records"`
+}
+
+// GetDailyStats aggregates runs per calendar day over the trailing `days`
+// calendar days (inclusive today), zero-filling days without runs so the
+// frontend heatmap grid is always rectangular. days is clamped to [7, 90].
+//
+// 聚合在内存完成而非 SQL GROUP BY DATE(...)：SQLite 与 MySQL 的日期函数与
+// 返回类型不一致，窗口内逐行拉三列后按本地日期归档，跨双库语义一致且单次
+// 查询（原因：避免 30 天 × 每日多条 count 的 N+1，也避免方言分叉）。
+func GetDailyStats(days int) []DailyStat {
+	if days < 7 {
+		days = 7
+	}
+	if days > 90 {
+		days = 90
+	}
+	gdb := gormdb.DB
+	if gdb == nil {
+		return []DailyStat{}
+	}
+
+	now := time.Now()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	windowStart := todayStart.AddDate(0, 0, -(days - 1))
+
+	type runRow struct {
+		StartTime    time.Time `gorm:"column:start_time"`
+		Status       string    `gorm:"column:status"`
+		TotalRecords int64     `gorm:"column:total_records"`
+	}
+	var rows []runRow
+	// Model() 带上 SyncRun 软删 scope：回收前的软删行不计入热图（原因：与
+	// 全站列表口径一致，原生 Table() 会绕过 scope）
+	if err := gdb.Model(&gormdb.SyncRun{}).
+		Select("start_time", "status", "total_records").
+		Where("start_time >= ? AND start_time < ?", windowStart, todayStart.AddDate(0, 0, 1)).
+		Scan(&rows).Error; err != nil {
+		return []DailyStat{}
+	}
+
+	byDay := make(map[string]*DailyStat, days)
+	for _, r := range rows {
+		key := r.StartTime.Local().Format("2006-01-02")
+		stat, ok := byDay[key]
+		if !ok {
+			stat = &DailyStat{Date: key}
+			byDay[key] = stat
+		}
+		stat.SyncCount++
+		stat.Records += int(r.TotalRecords)
+		if r.Status == "failed" || r.Status == "failed_abnormal_exit" {
+			stat.FailedCount++
+		}
+	}
+
+	out := make([]DailyStat, 0, days)
+	for i := days - 1; i >= 0; i-- {
+		key := todayStart.AddDate(0, 0, -i).Format("2006-01-02")
+		if stat, ok := byDay[key]; ok {
+			out = append(out, *stat)
+		} else {
+			out = append(out, DailyStat{Date: key})
+		}
+	}
+	return out
+}
+
 // TopForm holds a form's failure statistics.
 type TopForm struct {
 	FormName     string `json:"form_name"`

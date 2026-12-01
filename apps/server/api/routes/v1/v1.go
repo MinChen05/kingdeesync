@@ -131,6 +131,15 @@ type TrendDay struct {
 	SuccessRate float64 `json:"success_rate"`
 }
 
+// DailyStat is one calendar day in the multi-day heatmap window
+// (GET /api/v1/stats/daily). Days without runs are zero-filled.
+type DailyStat struct {
+	Date        string `json:"date"`
+	SyncCount   int    `json:"sync_count"`
+	FailedCount int    `json:"failed_count"`
+	Records     int    `json:"records"`
+}
+
 // RiskItem is a top-error form for the risk section.
 type RiskItem struct {
 	FormName     string `json:"form_name"`

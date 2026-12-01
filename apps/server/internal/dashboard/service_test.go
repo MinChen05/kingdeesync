@@ -66,3 +66,66 @@ func TestGetRecentRunsCarriesRunIDAndFinishTime(t *testing.T) {
 	require.NotEmpty(t, recent[0].FinishTime)
 	require.Equal(t, end.Local().Format("2006-01-02 15:04:05"), recent[0].FinishTime)
 }
+
+func TestGetDailyStatsZeroFillsAndAggregates(t *testing.T) {
+	db := setupDashboardTest(t)
+	now := time.Now()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	yesterday := todayStart.AddDate(0, 0, -1)
+	outside := todayStart.AddDate(0, 0, -10)
+
+	runs := []gormdb.SyncRun{
+		{RunID: "d-today-ok", SyncType: "incremental", Status: "success", StartTime: todayStart.Add(time.Hour), LastHeartbeat: now, TotalRecords: 10},
+		{RunID: "d-today-fail", SyncType: "incremental", Status: "failed", StartTime: todayStart.Add(2 * time.Hour), LastHeartbeat: now, TotalRecords: 5},
+		// failed_abnormal_exit 与 failed 同口径计入（与 TodayStats.FailCount 对齐）
+		{RunID: "d-today-abnormal", SyncType: "full", Status: "failed_abnormal_exit", StartTime: todayStart.Add(3 * time.Hour), LastHeartbeat: now, TotalRecords: 3},
+		{RunID: "d-yest", SyncType: "full", Status: "success", StartTime: yesterday.Add(time.Hour), LastHeartbeat: yesterday, TotalRecords: 40},
+		// 窗口外（-10 天 < 7 天窗口）不得混入
+		{RunID: "d-outside", SyncType: "full", Status: "success", StartTime: outside.Add(time.Hour), LastHeartbeat: outside, TotalRecords: 999},
+	}
+	for i := range runs {
+		require.NoError(t, db.Create(&runs[i]).Error)
+	}
+
+	stats := GetDailyStats(7)
+	require.Len(t, stats, 7)
+	// 旧→新排序：末位必须是今天（前端热图左旧右新直接渲染）
+	require.Equal(t, now.Local().Format("2006-01-02"), stats[6].Date)
+	require.Equal(t, 3, stats[6].SyncCount)
+	require.Equal(t, 2, stats[6].FailedCount)
+	require.Equal(t, 18, stats[6].Records)
+	require.Equal(t, yesterday.Local().Format("2006-01-02"), stats[5].Date)
+	require.Equal(t, 1, stats[5].SyncCount)
+	require.Equal(t, 0, stats[5].FailedCount)
+	// 无运行的日期补零而非缺位
+	require.Equal(t, 0, stats[0].SyncCount)
+	require.Equal(t, 0, stats[0].Records)
+}
+
+func TestGetDailyStatsClampsDays(t *testing.T) {
+	setupDashboardTest(t)
+	require.Len(t, GetDailyStats(1), 7)
+	require.Len(t, GetDailyStats(0), 7)
+	require.Len(t, GetDailyStats(500), 90)
+}
+
+func TestGetDailyStatsExcludesSoftDeletedRuns(t *testing.T) {
+	db := setupDashboardTest(t)
+	now := time.Now()
+	require.NoError(t, db.Create(&gormdb.SyncRun{
+		RunID: "soft-1", SyncType: "full", Status: "failed",
+		StartTime: now, LastHeartbeat: now, TotalRecords: 50,
+	}).Error)
+	require.NoError(t, db.Delete(&gormdb.SyncRun{}, "run_id = ?", "soft-1").Error)
+
+	stats := GetDailyStats(7)
+	require.Equal(t, 0, stats[6].SyncCount)
+	require.Equal(t, 0, stats[6].FailedCount)
+}
+
+func TestGetDailyStatsNilDB(t *testing.T) {
+	oldDB := gormdb.DB
+	gormdb.DB = nil
+	t.Cleanup(func() { gormdb.DB = oldDB })
+	require.Empty(t, GetDailyStats(30))
+}

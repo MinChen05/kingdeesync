@@ -13,6 +13,7 @@ func InitRoutes(r *gin.Engine, engine *syncengine.SyncEngine) {
 	initScheduleRoutes(group)
 	initResourceRoutes(group)
 	initSystemRoutes(group)
+	initStatsRoutes(group)
 
 	// Runs are registered via InitRunsRoutes which adds to /api/v1/runs
 	InitRunsRoutes(r, engine)

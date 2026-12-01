@@ -7,6 +7,7 @@ import Panel from '@/components/Panel';
 import QueryState from '@/components/QueryState';
 import type { V1RunEvent } from '@/services/v1';
 import { listLogs } from '@/services/v1';
+import type { LogRow } from './LogColumns';
 import { LogFilterBar, useLogColumns } from './LogColumns';
 
 /**
@@ -39,6 +40,14 @@ const ErrorLogPanel: React.FC = () => {
   });
   const loading = logsReq.isPending;
   const logs: V1RunEvent[] = logsReq.data?.logs || [];
+  const rows: LogRow[] = useMemo(
+    () =>
+      logs.map((r, i) => ({
+        ...r,
+        _rid: `${r.created_at}|${r.form_name}|${i}`,
+      })),
+    [logs],
+  );
 
   const clearFocusForm = () => {
     searchParams.delete('form');
@@ -86,11 +95,11 @@ const ErrorLogPanel: React.FC = () => {
         onRetry={() => logsReq.refetch()}
         isRetrying={logsReq.isFetching}
       >
-        <Table<V1RunEvent>
+        <Table<LogRow>
           className="monitor-table monitor-log-table"
           columns={columns}
-          dataSource={logs}
-          rowKey={(record, index) => `${record.created_at}-${index}`}
+          dataSource={rows}
+          rowKey="_rid"
           size="small"
           loading={loading && logs.length > 0}
           pagination={false}

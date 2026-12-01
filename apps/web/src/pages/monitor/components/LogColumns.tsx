@@ -17,8 +17,12 @@ const LEVEL_META: Record<
   INFO: { color: 'var(--tk-primary)', text: '信息', dot: 'ok' },
 };
 
+/** 日志行派生类型：antd 6 废弃 rowKey 函数的 index 参数（函数带第二参即告警），
+ *  而 V1RunEvent 无唯一 ID、created_at 同秒可重复，故在数据层预生成稳定行键 */
+type LogRow = V1RunEvent & { _rid: string };
+
 /** 日志列定义（含级别指示灯渲染） */
-const useLogColumns = (): ColumnsType<V1RunEvent> => [
+const useLogColumns = (): ColumnsType<LogRow> => [
   {
     title: '级别',
     dataIndex: 'level',
@@ -79,7 +83,7 @@ const useLogColumns = (): ColumnsType<V1RunEvent> => [
     title: '操作',
     key: 'action',
     width: 100,
-    render: (_: unknown, record: V1RunEvent) =>
+    render: (_: unknown, record: LogRow) =>
       record.form_name ? (
         <Link
           to={`/sync?forms=${encodeURIComponent(record.form_name)}`}
@@ -161,5 +165,5 @@ const LogFilterBar: React.FC<LogFilterBarProps> = ({
   );
 };
 
-export type { LogFilterBarProps };
+export type { LogFilterBarProps, LogRow };
 export { LogFilterBar, useLogColumns };

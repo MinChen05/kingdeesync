@@ -14,6 +14,12 @@ export default {
   'menu.data': '数据配置',
   'menu.monitor': '监控分析',
   'menu.system': '系统管理',
+  // V3 轨道三分组标题（原因：分组在菜单层以中文名组装，ProLayout 按
+  // menu.<name> 查 intl，缺键出 React Intl 告警；键含排版空格须原样匹配
+  // app.tsx menuNameMap）
+  'menu.观 测': '观 测',
+  'menu.操 作': '操 作',
+  'menu.配 置': '配 置',
 
   'app.error.render.title': '页面出错了',
   'app.error.render.description': '抱歉，页面发生错误，请刷新页面或返回首页。',

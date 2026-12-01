@@ -1,0 +1,136 @@
+// 由 global.less 拆分而来（纯搬运，规则顺序与原文件一致；
+// 原因：V3 签名件样式集中管理，改动直击局部）
+
+// ─── FormPicker 表单范围选择器（B7 统一：同步页与调度抽屉共用） ───
+
+.form-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-picker-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  color: var(--tk-dim);
+  background: var(--tk-bg);
+  font-size: 11px;
+
+  strong {
+    color: var(--tk-primary);
+  }
+
+  .ant-checkbox-wrapper {
+    color: var(--tk-muted);
+    font-size: 11px;
+  }
+}
+
+.form-picker-categories {
+  display: grid;
+  min-height: 100px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-picker-category {
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--tk-border);
+  border-radius: 8px;
+  background: var(--tk-bg);
+}
+
+.form-picker-category-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -2px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--tk-border);
+
+  .ant-checkbox-wrapper {
+    color: var(--tk-text);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .ant-tag {
+    margin: 0;
+    color: var(--tk-dim);
+    background: var(--tk-surface);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+  }
+}
+
+.form-picker-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  .ant-checkbox-wrapper {
+    display: flex;
+    min-width: 0;
+    min-height: 28px;
+    margin: 0;
+    padding: 3px 4px;
+    align-items: center;
+    border-radius: 5px;
+    color: var(--tk-muted);
+    font-size: 11px;
+    transition:
+      color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .ant-checkbox-wrapper:hover {
+    color: var(--tk-text);
+    background: var(--tk-primary-soft);
+  }
+
+  .ant-checkbox-wrapper-checked {
+    color: var(--tk-text);
+  }
+
+  .ant-checkbox-label {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .ant-checkbox-label > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ant-checkbox-label small {
+    flex: 0 0 auto;
+    color: var(--tk-dim);
+    font-size: 9px;
+  }
+}
+
+.form-picker-empty {
+  padding: 9px 11px;
+  border-radius: 7px;
+  color: var(--tk-primary);
+  background: var(--tk-primary-soft);
+  font-size: 11px;
+}
+
+@media (max-width: 768px) {
+  .form-picker-categories {
+    grid-template-columns: 1fr;
+  }
+}
+

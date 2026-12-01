@@ -1,0 +1,106 @@
+// 由 global.less 拆分而来（纯搬运，规则顺序与原文件一致；
+// 原因：V3 签名件样式集中管理，改动直击局部）
+
+/* ===== V3 顶栏（自制 fixed 条，原因见 DeckHeader.tsx 注释） ===== */
+
+.deck-header {
+  position: fixed;
+  top: 0;
+  left: 66px; /* 让开图标轨道 collapsedWidth */
+  right: 0;
+  z-index: 101; /* 与 fixed sider(100) 同层且在其上，滚动内容之下无冲突 */
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 56px;
+  padding-inline: 20px;
+  background: rgba(10, 14, 12, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--tk-border);
+}
+
+.deck-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+/* 双行品牌标题 / 状态胶囊 / 版本角标 */
+
+.deck-title {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.deck-title-main {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--tk-text-light);
+}
+
+.deck-title-sub {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.28em;
+  color: var(--tk-dim);
+}
+
+.deck-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--tk-border-strong);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--tk-text);
+  white-space: nowrap;
+}
+
+.deck-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tk-success);
+  box-shadow: 0 0 8px var(--tk-success);
+}
+
+.deck-status--running {
+  border-color: rgba(97, 184, 255, 0.45);
+}
+
+.deck-status--running .deck-status-dot {
+  background: var(--tk-indigo);
+  box-shadow: 0 0 8px var(--tk-indigo);
+  animation: deck-blink 1s ease-in-out infinite;
+}
+
+@keyframes deck-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.deck-version {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--tk-dim);
+  padding-inline-end: 4px;
+}
+
+.app-route-frame {
+  animation: page-enter var(--tk-motion-slow) var(--tk-motion-ease) both;
+  /* 给 fixed 顶栏(56) + 脉冲流(46) 让高（投屏 wall 模式两者皆无，--wall 归零） */
+  margin-top: 102px;
+}
+
+.app-route-frame--wall {
+  margin-top: 0;
+}
+

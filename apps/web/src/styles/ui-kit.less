@@ -1,0 +1,100 @@
+// 由 global.less 拆分而来（纯搬运，规则顺序与原文件一致；
+// 原因：V3 签名件样式集中管理，改动直击局部）
+
+.metric-card,
+.glass-card {
+  height: 100%;
+  background: var(--tk-surface);
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius-lg);
+  box-shadow: var(--tk-shadow-sm);
+  transition: transform var(--tk-motion-base) var(--tk-motion-ease), border-color var(--tk-motion-base) ease, box-shadow var(--tk-motion-base) ease;
+}
+
+.metric-card:hover,
+.glass-card:hover {
+  border-color: rgba(15, 118, 110, 0.25);
+  box-shadow: var(--tk-shadow-md);
+  transform: translateY(-3px);
+}
+
+.list-row {
+  padding: 12px 14px;
+  background: var(--tk-surface-subtle);
+  border: 1px solid var(--tk-border);
+  border-radius: 10px;
+}
+
+.interactive-list,
+.recent-run-row,
+.quick-link {
+  transition: background var(--tk-motion-fast) ease, border-color var(--tk-motion-fast) ease, transform var(--tk-motion-fast) ease;
+}
+
+.interactive-list:hover,
+.recent-run-row:hover,
+.quick-link:hover {
+  background: var(--tk-primary-soft);
+  border-color: rgba(15, 118, 110, 0.18);
+}
+
+.ant-btn,
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select-selector,
+.ant-picker,
+.ant-tag,
+.ant-pagination .ant-pagination-item,
+.ant-tabs-tab {
+  transition-duration: var(--tk-motion-fast) !important;
+}
+
+.ant-btn-primary {
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.14);
+}
+
+.ant-btn-primary:hover {
+  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.2) !important;
+}
+
+.ant-btn:active {
+  transform: translateY(1px);
+}
+
+.ant-table-wrapper .ant-table {
+  color: var(--tk-text);
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr > td {
+  border-bottom-color: var(--tk-border);
+}
+
+.ant-drawer-content,
+.ant-modal-content {
+  background: var(--tk-surface);
+}
+
+.ant-drawer-header,
+.ant-modal-header {
+  border-bottom-color: var(--tk-border) !important;
+}
+
+.ant-tabs .ant-tabs-tab {
+  font-weight: 500;
+}
+
+.ant-empty-description {
+  color: var(--tk-dim);
+}
+
+.ant-pro-statistic-card .ant-statistic-content-value {
+  color: var(--tk-bright);
+  font-variant-numeric: tabular-nums;
+}
+

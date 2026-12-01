@@ -1,0 +1,131 @@
+// 由 global.less 拆分而来（纯搬运，规则顺序与原文件一致；
+// 原因：V3 签名件样式集中管理，改动直击局部）
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #22302a;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #2f443a;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tk-primary-hover);
+  outline-offset: 3px;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes section-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes status-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(94, 234, 212, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(94, 234, 212, 0.02);
+  }
+}
+
+@media (max-width: 768px) {
+  .ant-pro-layout .ant-pro-page-container-children-container {
+    padding-inline: 0;
+  }
+
+  .page-stack {
+    gap: 18px;
+  }
+
+  .page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .page-header h2.ant-typography {
+    font-size: 25px;
+  }
+
+  .page-header-extra {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .overview-hero {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 24px;
+    min-height: 0;
+    padding: 24px 22px;
+    border-radius: 16px;
+  }
+
+  .overview-hero-action {
+    flex-basis: auto;
+    min-width: 0;
+  }
+
+  .overview-hero-action .ant-btn {
+    width: 100%;
+  }
+
+  .recent-run-row {
+    align-items: flex-start !important;
+    flex-wrap: wrap;
+  }
+
+  .recent-run-meta {
+    width: 100%;
+    padding-left: 18px;
+    flex-wrap: wrap;
+  }
+
+  .filter-toolbar > .ant-input-affix-wrapper,
+  .filter-toolbar > .ant-input,
+  .filter-toolbar > .ant-select {
+    min-width: 0;
+    flex: 1 1 160px;
+  }
+
+  .ant-pro-card .ant-pro-card-header {
+    padding-inline: 16px;
+  }
+
+  .ant-pro-card .ant-pro-card-body {
+    padding: 16px !important;
+  }
+}
+

@@ -1,0 +1,116 @@
+// 由 global.less 拆分而来（纯搬运，规则顺序与原文件一致；
+// 原因：V3 签名件样式集中管理，改动直击局部）
+
+/* ===== V3 PULSE 脉冲流（顶栏下 46px，原型 tick 规格） ===== */
+
+.pulse-ticker {
+  position: fixed;
+  top: 56px;
+  left: 66px;
+  right: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 46px;
+  padding-inline: 20px;
+  background: rgba(10, 14, 12, 0.94);
+  border-bottom: 1px solid var(--tk-border);
+}
+
+.pulse-label {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: var(--tk-dim);
+}
+
+.pulse-track {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 28px;
+  overflow: hidden;
+}
+
+/* tick：原型 s=9px 绿 / f=22px 红辉光 / r=16px 蓝呼吸；partial/stopped 外推 */
+.pulse-tick {
+  width: 6px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--tk-border-strong);
+  cursor: pointer;
+  transition: filter var(--tk-motion-fast) var(--tk-motion-ease);
+}
+
+.pulse-tick:hover {
+  filter: brightness(1.5);
+}
+
+.pulse-tick--success {
+  height: 9px;
+  background: #1f8f63;
+}
+
+.pulse-tick--partial {
+  height: 14px;
+  background: var(--tk-warning);
+}
+
+.pulse-tick--failed {
+  height: 22px;
+  background: #ff6f6f;
+  box-shadow: 0 0 8px rgba(255, 111, 111, 0.75);
+}
+
+.pulse-tick--running {
+  height: 16px;
+  background: #61b8ff;
+  animation: deck-blink 1.2s ease-in-out infinite;
+}
+
+.pulse-tick--idle {
+  height: 9px;
+  background: var(--tk-dim);
+  opacity: 0.5;
+}
+
+.pulse-empty {
+  font-size: 11px;
+  color: var(--tk-dim);
+}
+
+.pulse-meta {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--tk-dim);
+  white-space: nowrap;
+}
+
+/* ===== V3 轨道运行记录角标 ===== */
+
+.rail-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.rail-badge {
+  position: absolute;
+  top: -6px;
+  right: -9px;
+  min-width: 14px;
+  height: 14px;
+  padding-inline: 3px;
+  border-radius: 7px;
+  background: var(--tk-error);
+  color: #0a0e0c;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 6px rgba(255, 111, 111, 0.6);
+}
+

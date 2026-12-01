@@ -1,0 +1,131 @@
+// 由 global.less 拆分而来（纯搬运，规则顺序与原文件一致；
+// 原因：V3 签名件样式集中管理，改动直击局部）
+
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.page-stack > * {
+  animation: section-enter var(--tk-motion-slow) var(--tk-motion-ease) both;
+}
+
+.page-stack > *:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.page-stack > *:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.page-stack > *:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 74px;
+}
+
+.page-header-copy {
+  min-width: 0;
+}
+
+.page-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+  color: var(--tk-primary);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.page-eyebrow > span {
+  width: 16px;
+  height: 2px;
+  background: var(--tk-primary-hover);
+  border-radius: 2px;
+}
+
+.page-header h2.ant-typography {
+  margin: 0 0 6px;
+  color: var(--tk-bright);
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.page-header .ant-typography-secondary {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.page-header-extra {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 3px;
+}
+
+.page-header-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  color: var(--tk-primary);
+  background: var(--tk-primary-soft);
+  border: 1px solid rgba(15, 118, 110, 0.1);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ant-pro-card {
+  background: var(--tk-surface);
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius-lg);
+  box-shadow: var(--tk-shadow-sm);
+}
+
+.ant-pro-card .ant-pro-card-header {
+  min-height: 60px;
+  padding-inline: 22px;
+  border-bottom: 1px solid var(--tk-border);
+}
+
+.ant-pro-card .ant-pro-card-title,
+.panel-title {
+  color: var(--tk-text-light);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ant-pro-card .ant-pro-card-extra {
+  color: var(--tk-muted);
+}
+
+.surface-panel {
+  overflow: hidden;
+}
+
+.filter-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--tk-surface);
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius-md);
+  box-shadow: var(--tk-shadow-sm);
+}
+

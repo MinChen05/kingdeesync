@@ -227,3 +227,32 @@ func (m *SnapshotManager) pkKey(row map[string]interface{}, pkCols []string) str
 func (m *SnapshotManager) SnapshotID() string {
 	return m.snapshotID
 }
+
+// snapshotSpec 描述快照表单的替换语义；是这类表单的唯一事实点
+// （原因：此前快照判定、聚合白名单、替换作用域分散在三处，issue #7 证明分散会导致
+// "改了拉取窗口却没改写入语义"这类不一致）。
+type snapshotSpec struct {
+	// scopeCols 非空时只替换该列组合与本批相同的行；为空表示整表替换。
+	scopeCols []string
+	// aggregate 表示写入前需按主键聚合（金蝶返回同一物料+仓库的碎片化多行）。
+	aggregate bool
+}
+
+func snapshotSpecFor(formName string) (snapshotSpec, bool) {
+	switch formName {
+	case "科目余额表":
+		// 增量轮只取最近 6 期，若整表替换会抹掉窗口外的历史期间（issue #7）
+		return snapshotSpec{scopeCols: []string{"FACCTYEAR", "FACCTPERIOD"}}, true
+	case "即时库存":
+		// 每次取当前时点全量快照，无期间维度，保持整表替换
+		return snapshotSpec{aggregate: true}, true
+	}
+	return snapshotSpec{}, false
+}
+
+// isSnapshotForm 判断是否为快照报表表单：这类表单每轮取当前时点全量重写，
+// 不参与增量过滤与游标续传。
+func isSnapshotForm(formName string) bool {
+	_, ok := snapshotSpecFor(formName)
+	return ok
+}

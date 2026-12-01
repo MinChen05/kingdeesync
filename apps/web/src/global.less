@@ -112,8 +112,62 @@ ol {
 
 /* ===== V3 图标轨道（66px 常驻收起态）===== */
 
+/* ProLayout 的 sider-children 自带 8px 横向 padding，再叠加 menu 自身
+   padding-inline 会把菜单项挤成 26px 宽竖长胶囊且裁掉图标半边。两层都清零，
+   由 item 定宽 44 + margin-inline:auto 在轨道内居中（对齐原型 .nav 44×42） */
+.ant-pro-sider-collapsed .ant-layout-sider-children {
+  padding-inline: 0;
+}
+
 .ant-pro-sider-collapsed .ant-menu {
-  padding-inline: 8px;
+  padding-inline: 0;
+}
+
+.ant-pro-sider-collapsed .ant-menu-item {
+  position: relative;
+  /* 激活竖条 ::before 按原型探出卡片左缘，antd 默认 overflow:hidden 会裁切 */
+  overflow: visible;
+  width: 44px;
+  height: 42px;
+  margin-inline: auto;
+  padding-inline: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ProLayout 把图标包在 title-content > a > .item-title 三层里，各层默认
+   靠左布局导致图标偏心，逐层拉满并 flex 居中（图标尾部间距一并复位） */
+.ant-pro-sider-collapsed .ant-menu-item .ant-menu-title-content,
+.ant-pro-sider-collapsed .ant-menu-item .ant-menu-title-content > a,
+.ant-pro-sider-collapsed .ant-pro-base-menu-vertical-item-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.ant-pro-sider-collapsed .ant-menu-item .anticon,
+.ant-pro-sider-collapsed .ant-pro-base-menu-vertical-item-icon {
+  margin-inline-end: 0;
+}
+
+.ant-pro-sider-collapsed .ant-menu-item-selected {
+  /* inset 竖条在 10px 圆角小卡上变形为拱形，撤掉改用 ::before（原因见下） */
+  box-shadow: none;
+}
+
+/* 激活竖条：原型 .nav.active::before——卡片左缘外 2.5px 细条 + 辉光 */
+.ant-pro-sider-collapsed .ant-menu-item-selected::before {
+  content: '';
+  position: absolute;
+  left: -11px;
+  top: 11px;
+  bottom: 11px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: #3dffa0;
+  box-shadow: 0 0 8px #3dffa0;
 }
 
 /* 组间分隔线：collapsedShowGroupTitle 下由 ProLayout 在每组后自动插

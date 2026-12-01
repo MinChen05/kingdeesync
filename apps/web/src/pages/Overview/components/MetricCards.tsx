@@ -1,11 +1,4 @@
-import {
-  ArrowDownOutlined,
-  ArrowUpOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
-  ExclamationCircleOutlined,
-  ThunderboltOutlined,
-} from '@ant-design/icons';
+import { Link } from '@umijs/max';
 import React from 'react';
 import { formatDuration } from '@/utils/format';
 import type { TodayStats } from '../hooks';
@@ -14,60 +7,50 @@ interface MetricCardsProps {
   today: TodayStats;
 }
 
-interface Metric {
-  title: string;
-  value: React.ReactNode;
-  suffix?: string;
-  icon: React.ReactNode;
-  iconColor: string;
-  change?: number | null;
-  upIsGood?: boolean;
-  valueColor?: string;
-}
+/**
+ * 数字塔（SYNC DECK Bento c4 列）：label + mono 大字 + 较昨日涨跌角标，
+ * 替代旧 4 卡横排（原因：原型 stats 塔与 hero 并排形成 8+4 分栏，
+ * mono 数字塔是 V3 签名视觉；旧卡片栅格在 Bento 下无位置）。
+ */
 
 function compareRate(current?: number, previous?: number): number | null {
   if (current == null || previous == null || previous === 0) return null;
   return ((current - previous) / previous) * 100;
 }
 
-const MetricItem: React.FC<Metric> = ({
-  title,
-  value,
-  suffix,
-  icon,
-  iconColor,
-  change,
-  upIsGood = true,
-  valueColor,
-}) => {
+const StatRow: React.FC<{
+  label: string;
+  value: React.ReactNode;
+  unit?: string;
+  /** 涨跌百分比；null 不展示角标 */
+  change?: number | null;
+  /** 涨是否为好事（成功率涨=好；运行次数涨跌中性按好事着色会误导，中性不传向） */
+  upIsGood?: boolean;
+  valueColor?: string;
+  extra?: React.ReactNode;
+}> = ({ label, value, unit, change, upIsGood = true, valueColor, extra }) => {
   const isUp = (change ?? 0) >= 0;
   const isGood = change == null ? true : upIsGood === isUp;
-  const changeColor = isGood ? 'var(--tk-success)' : 'var(--tk-error)';
-
   return (
-    <>
-      <div className="overview-metric-top">
-        <span>{title}</span>
-        <span className="overview-metric-icon" style={{ color: iconColor }}>
-          {icon}
-        </span>
-      </div>
-      <div className="overview-metric-value" style={{ color: valueColor }}>
-        {value}
-        {suffix && <span className="overview-metric-suffix">{suffix}</span>}
-      </div>
-      <div
-        className="overview-metric-change"
-        style={{ color: change != null ? changeColor : undefined }}
+    <div className="overview-stat">
+      <span className="overview-stat-label">{label}</span>
+      <span
+        className="overview-stat-value"
+        style={valueColor ? { color: valueColor } : undefined}
       >
-        {change != null && (
-          <>
-            {isUp ? <ArrowUpOutlined /> : <ArrowDownOutlined />}{' '}
-            {Math.abs(change).toFixed(0)}% <span>较昨日</span>
-          </>
-        )}
-      </div>
-    </>
+        {value}
+        {unit && <i>{unit}</i>}
+      </span>
+      {change != null && (
+        <span
+          className={`overview-stat-delta ${isGood ? 'is-good' : 'is-bad'}`}
+        >
+          {isUp ? '↑' : '↓'}
+          {Math.abs(change).toFixed(0)}%
+        </span>
+      )}
+      {extra}
+    </div>
   );
 };
 
@@ -76,50 +59,33 @@ const MetricCards: React.FC<MetricCardsProps> = ({ today }) => {
   const successRate =
     today.success_rate != null ? Number(today.success_rate.toFixed(1)) : 0;
   const failCount = today.fail_count || 0;
-  const avgDuration = formatDuration(today.avg_duration);
-
-  const metrics: Metric[] = [
-    {
-      title: '今日同步运行',
-      value: syncCount,
-      suffix: '次',
-      icon: <ThunderboltOutlined />,
-      iconColor: 'var(--tk-primary)',
-      change: compareRate(syncCount, today.yesterday_sync_count),
-    },
-    {
-      title: '同步成功率',
-      value: successRate,
-      suffix: '%',
-      icon: <CheckCircleOutlined />,
-      iconColor: 'var(--tk-success)',
-      change: compareRate(successRate, today.yesterday_success_rate),
-    },
-    {
-      title: '失败运行',
-      value: failCount,
-      suffix: '次',
-      icon: <ExclamationCircleOutlined />,
-      iconColor: failCount > 0 ? 'var(--tk-error)' : 'var(--tk-success)',
-      valueColor: failCount > 0 ? 'var(--tk-error)' : undefined,
-      change: null,
-    },
-    {
-      title: '平均同步耗时',
-      value: avgDuration,
-      icon: <ClockCircleOutlined />,
-      iconColor: 'var(--tk-warning)',
-      change: null,
-    },
-  ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {metrics.map((metric) => (
-        <div key={metric.title} className="metric-card overview-metric">
-          <MetricItem {...metric} />
-        </div>
-      ))}
+    <div className="overview-stats">
+      <StatRow
+        label="同步成功率"
+        value={successRate}
+        unit="%"
+        change={compareRate(successRate, today.yesterday_success_rate)}
+      />
+      <StatRow
+        label="今日运行"
+        value={syncCount}
+        change={compareRate(syncCount, today.yesterday_sync_count)}
+      />
+      <StatRow label="平均耗时" value={formatDuration(today.avg_duration)} />
+      <StatRow
+        label="失败运行"
+        value={failCount}
+        valueColor={failCount > 0 ? 'var(--tk-error)' : undefined}
+        extra={
+          failCount > 0 ? (
+            <Link className="overview-stat-link" to="/runs">
+              查看 →
+            </Link>
+          ) : undefined
+        }
+      />
     </div>
   );
 };

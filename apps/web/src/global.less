@@ -1287,6 +1287,214 @@ ol {
   letter-spacing: 0.04em;
 }
 
+/* ===== C4：Bento 概览 + 30 天热图 + 数字塔（SYNC DECK 原型签名件） ===== */
+.overview-bento {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 14px;
+}
+
+.bento-c4 {
+  grid-column: span 4;
+}
+
+.bento-c8 {
+  grid-column: span 8;
+}
+
+@media (max-width: 1100px) {
+  .bento-c4,
+  .bento-c8 {
+    grid-column: span 12;
+  }
+}
+
+/* hero 呼吸光环信标：三 ring 错相扩散（原型 .beacon），纯装饰 */
+.overview-beacon {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 86px;
+  height: 86px;
+}
+
+.overview-beacon i {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(61, 255, 160, 0.45);
+  border-radius: 50%;
+  animation: beacon-ring 2.4s infinite;
+}
+
+.overview-beacon i:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.overview-beacon i:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+.overview-beacon b {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  color: var(--tk-hero-accent);
+  font-size: 22px;
+  background: rgba(61, 255, 160, 0.12);
+  border: 1px solid rgba(61, 255, 160, 0.4);
+  border-radius: 50%;
+}
+
+@keyframes beacon-ring {
+  from {
+    transform: scale(0.45);
+    opacity: 1;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* 数字塔（Bento c4 列） */
+.overview-stats {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.overview-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 13px 18px;
+  background: var(--tk-surface);
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius-md);
+}
+
+.overview-stat-label {
+  color: var(--tk-muted);
+  font-size: 12px;
+}
+
+.overview-stat-value {
+  margin-left: auto;
+  color: var(--tk-bright);
+  font-family: var(--tk-font-mono, ui-monospace, 'Cascadia Mono', monospace);
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+
+  i {
+    margin-left: 2px;
+    color: var(--tk-dim);
+    font-style: normal;
+    font-size: 12px;
+  }
+}
+
+.overview-stat-delta {
+  font-family: var(--tk-font-mono, ui-monospace, 'Cascadia Mono', monospace);
+  font-size: 11px;
+
+  &.is-good {
+    color: var(--tk-success);
+  }
+
+  &.is-bad {
+    color: var(--tk-error);
+  }
+}
+
+.overview-stat-link {
+  flex: none;
+  color: var(--tk-primary);
+  font-size: 11px;
+}
+
+/* 30 天热图：15×2 网格，左旧右新（原型 .heat） */
+.heat-grid {
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.heat-cell {
+  aspect-ratio: 1;
+  background: #101a16;
+  border: 1px solid var(--tk-border);
+  border-radius: 5px;
+}
+
+.heat-cell--l1 {
+  background: #123527;
+  border-color: #1c4a37;
+}
+
+.heat-cell--l2 {
+  background: #175c40;
+  border-color: #1f7a54;
+}
+
+.heat-cell--l3 {
+  background: #1e9163;
+  border-color: #27b17c;
+}
+
+.heat-cell--l4 {
+  background: #3dffa0;
+  border-color: #3dffa0;
+  box-shadow: 0 0 10px rgba(61, 255, 160, 0.35);
+}
+
+.heat-cell--err {
+  background: #4a1a1d;
+  border-color: #7a2b2f;
+  outline: 1.5px solid var(--tk-error);
+  outline-offset: 1px;
+}
+
+.heat-cell--now {
+  outline: 1.5px solid var(--tk-hero-accent);
+  outline-offset: 1px;
+}
+
+.heat-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--tk-dim);
+  font-size: 10.5px;
+
+  i {
+    width: 10px;
+    height: 10px;
+    border: 1px solid var(--tk-border);
+    border-radius: 3px;
+  }
+}
+
+.heat-aux {
+  color: var(--tk-dim);
+  font-size: 11px;
+}
+
+.heat-empty {
+  padding: 18px;
+  color: var(--tk-dim);
+  text-align: center;
+  font-size: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

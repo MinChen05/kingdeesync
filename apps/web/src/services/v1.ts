@@ -126,6 +126,14 @@ export interface V1TrendDay {
   success_rate: number;
 }
 
+/** GET /api/v1/stats/daily 单日聚合（30 天热图数据源；空日后端补零） */
+export interface V1DailyStat {
+  date: string;
+  sync_count: number;
+  failed_count: number;
+  records: number;
+}
+
 export interface V1RiskItem {
   form_name: string;
   failure_count: number;
@@ -384,6 +392,14 @@ export async function stopSync(runId: string, opts?: V1RequestOpts) {
 
 export async function getOverview(opts?: V1RequestOpts) {
   return v1Request<V1Overview>('/api/v1/overview', {
+    method: 'GET',
+    ...(opts || {}),
+  });
+}
+
+/** 按日聚合运行统计（days 后端钳制 [7,90]，默认 30） */
+export async function getDailyStats(days = 30, opts?: V1RequestOpts) {
+  return v1Request<V1DailyStat[]>(`/api/v1/stats/daily?days=${days}`, {
     method: 'GET',
     ...(opts || {}),
   });

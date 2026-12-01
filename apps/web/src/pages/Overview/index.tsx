@@ -8,12 +8,12 @@ import HealthGrid from './components/HealthGrid';
 import HeroStatus from './components/HeroStatus';
 import MetricCards from './components/MetricCards';
 import RecentRuns from './components/RecentRuns';
-import TrendChart from './components/TrendChart';
+import RunHeatmap from './components/RunHeatmap';
 import WallHeader, { isWallMode } from './components/WallMode';
 import { useOverviewData } from './hooks';
 
 const Overview: React.FC = () => {
-  const { overview, today, status, sources, trend, topForms, health, recent } =
+  const { overview, today, status, sources, topForms, health, recent } =
     useOverviewData();
   const wall = isWallMode();
 
@@ -50,39 +50,51 @@ const Overview: React.FC = () => {
       >
         {null}
       </QueryState>
-      <HeroStatus
-        today={today.data}
-        status={status.data}
-        queryFailed={overview.isError}
-        onSynced={handleSynced}
-      />
-      <MetricCards today={today.data} />
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <TrendChart trend={trend.data} loading={trend.loading} />
+      {/* V3 Bento 12 列（原型 scr-home）：hero c8 + 数字塔 c4 /
+          热图 c8 + 异常榜 c4 / 最近运行 c8 + 服务健康 c4。
+          TrendChart（7 天折线）撤位——30 天热图信息密度更高且是定稿
+          签名件（原因：@ant-design/plots 仍由 monitor 使用，依赖保留） */}
+      <div className="overview-bento">
+        <div className="bento-c8">
+          <HeroStatus
+            today={today.data}
+            status={status.data}
+            queryFailed={overview.isError}
+            onSynced={handleSynced}
+          />
         </div>
-        <ErrorForms
-          forms={topForms.data}
-          loading={topForms.loading}
-          title="近 7 天异常表单"
-          extra={
-            <Link
-              to="/monitor"
-              style={{ fontSize: 13, color: 'var(--tk-primary)' }}
-              aria-label="查看全部异常"
-            >
-              <ArrowRightOutlined />
-            </Link>
-          }
-        />
-      </div>
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <HealthGrid
-          health={health.data}
-          sources={sources.data}
-          loading={health.loading}
-        />
-        <RecentRuns recent={recent.data} loading={recent.loading} />
+        <div className="bento-c4">
+          <MetricCards today={today.data} />
+        </div>
+        <div className="bento-c8">
+          <RunHeatmap />
+        </div>
+        <div className="bento-c4">
+          <ErrorForms
+            forms={topForms.data}
+            loading={topForms.loading}
+            title="近 7 天异常表单"
+            extra={
+              <Link
+                to="/monitor"
+                style={{ fontSize: 13, color: 'var(--tk-primary)' }}
+                aria-label="查看全部异常"
+              >
+                <ArrowRightOutlined />
+              </Link>
+            }
+          />
+        </div>
+        <div className="bento-c8">
+          <RecentRuns recent={recent.data} loading={recent.loading} />
+        </div>
+        <div className="bento-c4">
+          <HealthGrid
+            health={health.data}
+            sources={sources.data}
+            loading={health.loading}
+          />
+        </div>
       </div>
     </div>
   );

@@ -82,6 +82,14 @@ const HeroStatus: React.FC<HeroStatusProps> = ({
 
   return (
     <section className={`overview-hero overview-hero--${state}`}>
+      {/* 呼吸光环信标（原型 hero .beacon：三 ring 错相扩散 + 内核状态图标；
+          纯装饰 aria-hidden，语义仍由标题文案承载） */}
+      <div className="overview-beacon" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <b>{meta.icon}</b>
+      </div>
       <div className="overview-hero-copy">
         <div className="overview-hero-kicker">
           <span className="status-pulse" />

@@ -1,11 +1,11 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@umijs/max';
 import { Button, DatePicker, Select, Table, Typography } from 'antd';
 import type dayjs from 'dayjs';
 import React, { useMemo, useState } from 'react';
 import Panel from '@/components/Panel';
 import QueryState from '@/components/QueryState';
+import { useRunInspector } from '@/components/RunInspector';
 import SyncStatusTag from '@/components/SyncStatusTag';
 import SyncTypeTag from '@/components/SyncTypeTag';
 import { listRuns } from '@/services/v1';
@@ -26,9 +26,9 @@ interface HistoryTableProps {
  * （原因：运维人员需要详细追溯历史运行记录）
  */
 const HistoryTable: React.FC<HistoryTableProps> = ({ loading }) => {
-  // 行点击跳 /runs/:runId 路由详情页（原因：原 Drawer 无深链、概览跳转丢
-  // run_id，排障主链断裂；B2 起详情升为路由页，可收藏可后退可从任意页直达）
-  const navigate = useNavigate();
+  // 行点击开全局 Inspector（C2：不跳页就地排障；完整深链仍保留——面板内
+  // 「完整页面」跳 /runs/:runId，收藏/后退语义归路由页）
+  const { open } = useRunInspector();
   const [filters, setFilters] = useState({
     status: '',
     syncType: '',
@@ -243,11 +243,11 @@ const HistoryTable: React.FC<HistoryTableProps> = ({ loading }) => {
           scroll={{ x: 900 }}
           size="middle"
           onRow={(record) => ({
-            onClick: () => navigate(`/runs/${record.run_id}`),
+            onClick: () => open(record.run_id),
             onKeyDown: (event) => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
-                navigate(`/runs/${record.run_id}`);
+                open(record.run_id);
               }
             },
             tabIndex: 0,

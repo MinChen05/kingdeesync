@@ -18,6 +18,8 @@ import DeckHeader from './components/DeckHeader';
 import ErrorBoundary from './components/ErrorBoundary';
 import GlobalSyncIndicator from './components/GlobalSyncIndicator';
 import SyncLogo from './components/Logo';
+import RailRunsBadge from './components/RailRunsBadge';
+import { RunInspectorProvider } from './components/RunInspector';
 import { errorConfig, registerMessageInstance } from './requestErrorConfig';
 import { getVersion } from './services/v1';
 
@@ -33,18 +35,25 @@ function AppContent({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   // 与 layout 运行时的 wall 判定保持一致（投屏按整页跳转进入）
   const wall = location.search.includes('wall=1');
+  const frame = (
+    <>
+      {!wall && <DeckHeader />}
+      <div
+        className={`app-route-frame${wall ? ' app-route-frame--wall' : ''}`}
+        key={location.pathname}
+      >
+        {children}
+      </div>
+      <GlobalSyncIndicator />
+    </>
+  );
   return (
     <ConfigProvider theme={themeConfig}>
       <App>
         <RequestErrorBridge />
-        {!wall && <DeckHeader />}
-        <div
-          className={`app-route-frame${wall ? ' app-route-frame--wall' : ''}`}
-          key={location.pathname}
-        >
-          {children}
-        </div>
-        <GlobalSyncIndicator />
+        {/* 全局 Inspector 单例：wall 下也挂（投屏态概览仍渲染 RecentRuns，
+            其点击句柄来自本 Provider；DeckHeader/ticker 仅常态渲染） */}
+        <RunInspectorProvider>{frame}</RunInspectorProvider>
       </App>
     </ConfigProvider>
   );
@@ -82,7 +91,13 @@ const menuNameMap: Record<string, string> = {
 // 注入 @ant-design/icons 组件。语义对齐 V3 原型 rail 的七枚 SVG）
 const railIcons: Record<string, React.ReactNode> = {
   '/overview': <AppstoreOutlined />,
-  '/runs': <HistoryOutlined />,
+  // 运行记录角标：今日失败数（原型徽标位；组件自带共享缓存订阅）
+  '/runs': (
+    <span className="rail-icon">
+      <HistoryOutlined />
+      <RailRunsBadge />
+    </span>
+  ),
   '/monitor': <LineChartOutlined />,
   '/sync': <SyncOutlined />,
   '/schedule': <CalendarOutlined />,

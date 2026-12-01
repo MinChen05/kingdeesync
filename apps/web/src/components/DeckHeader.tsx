@@ -3,10 +3,11 @@ import { useModel } from '@umijs/max';
 import { Button, Tooltip } from 'antd';
 import React from 'react';
 
+import PulseTicker from './PulseTicker';
 import TopBarStatus from './TopBarStatus';
 
 /**
- * V3 顶栏（SYNC DECK 56px）。
+ * V3 顶栏（SYNC DECK 56px）+ PULSE 脉冲流（其下 46px，两层 fixed）。
  *
  * 不走 ProLayout 的 headerTitleRender/headerContentRender/actionsRender——
  * pro-components 3.x DefaultHeader 在 `layout === 'side' && !isMobile` 时
@@ -18,37 +19,40 @@ const DeckHeader: React.FC = () => {
   const { initialState } = useModel('@@initialState');
   const version = initialState?.version;
   return (
-    <header className="deck-header">
-      <div className="deck-title">
-        <span className="deck-title-main">SYNC DECK</span>
-        <span className="deck-title-sub">KINGDEE DATA SYNC</span>
-      </div>
-      <TopBarStatus />
-      <div className="deck-header-actions">
-        {/* ⌘K 入口占位（原因：命令面板 C3 落地后接 open 状态，先占住
+    <>
+      <header className="deck-header">
+        <div className="deck-title">
+          <span className="deck-title-main">SYNC DECK</span>
+          <span className="deck-title-sub">KINGDEE DATA SYNC</span>
+        </div>
+        <TopBarStatus />
+        <div className="deck-header-actions">
+          {/* ⌘K 入口占位（原因：命令面板 C3 落地后接 open 状态，先占住
             原型顶栏右侧的搜索位，避免二次改版式） */}
-        <Tooltip title="命令面板 ⌘K">
-          <Button
-            type="text"
-            icon={<SearchOutlined />}
-            aria-label="打开命令面板"
-          />
-        </Tooltip>
-        <Tooltip title="投屏模式">
-          <Button
-            type="text"
-            icon={<DesktopOutlined />}
-            aria-label="投屏模式"
-            // 整页跳转（原因：RunTimeLayoutConfig 仅整页加载时求值，SPA 内
-            // 改 query 不会重建布局——与 WallMode 同一约束同一机制）
-            onClick={() => {
-              window.location.href = '/overview?wall=1';
-            }}
-          />
-        </Tooltip>
-        {version && <span className="deck-version">v{version}</span>}
-      </div>
-    </header>
+          <Tooltip title="命令面板 ⌘K">
+            <Button
+              type="text"
+              icon={<SearchOutlined />}
+              aria-label="打开命令面板"
+            />
+          </Tooltip>
+          <Tooltip title="投屏模式">
+            <Button
+              type="text"
+              icon={<DesktopOutlined />}
+              aria-label="投屏模式"
+              // 整页跳转（原因：RunTimeLayoutConfig 仅整页加载时求值，SPA 内
+              // 改 query 不会重建布局——与 WallMode 同一约束同一机制）
+              onClick={() => {
+                window.location.href = '/overview?wall=1';
+              }}
+            />
+          </Tooltip>
+          {version && <span className="deck-version">v{version}</span>}
+        </div>
+      </header>
+      <PulseTicker />
+    </>
   );
 };
 

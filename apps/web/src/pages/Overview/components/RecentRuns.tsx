@@ -3,6 +3,7 @@ import { Link } from '@umijs/max';
 import { Empty, Typography } from 'antd';
 import React from 'react';
 import Panel from '@/components/Panel';
+import { useRunInspector } from '@/components/RunInspector';
 import { formatDuration } from '@/utils/format';
 import type { RecentRun } from '../hooks';
 
@@ -25,6 +26,8 @@ const getStatusColor = (status: string) =>
   STATUS_COLOR[status] || 'var(--tk-dim)';
 
 const RecentRuns: React.FC<RecentRunsProps> = ({ recent, loading }) => {
+  // 全局 Inspector 句柄（原因：行点击就地排障，深链语义保留在 href）
+  const { open } = useRunInspector();
   return (
     <Panel
       title="最近同步运行"
@@ -40,9 +43,15 @@ const RecentRuns: React.FC<RecentRunsProps> = ({ recent, loading }) => {
           {recent.map((run) => (
             <Link
               key={run.id || run.run_id || run.start_time}
-              // 深链到运行详情路由页（原因：原写死跳 /monitor 丢 run_id，
-              // 概览发现失败无法直达对应运行；无 run_id 的旧数据回退列表页）
+              // 点击开全局 Inspector（C2 双入口：href 保留深链语义，
+              // 新标签/右键仍可达路由页；无 run_id 的旧数据回退列表页）
               to={run.run_id ? `/runs/${run.run_id}` : '/runs'}
+              onClick={(e) => {
+                if (run.run_id) {
+                  e.preventDefault();
+                  open(run.run_id);
+                }
+              }}
               className="recent-run-row"
               style={{
                 display: 'flex',

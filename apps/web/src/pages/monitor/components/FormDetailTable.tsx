@@ -64,7 +64,7 @@ const FormDetailTable: React.FC<FormDetailTableProps> = ({ forms }) => {
               size="small"
               showInfo={false}
               strokeColor={STATUS_BAR_COLOR[r.status] || 'var(--tk-primary)'}
-              trailColor="var(--tk-border)"
+              railColor="var(--tk-border)"
               style={{ flex: 1, minWidth: 40, margin: 0 }}
             />
             <Text style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>

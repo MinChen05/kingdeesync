@@ -294,8 +294,14 @@ export interface ListRunsParams {
   page_size?: number;
 }
 
-export async function listRuns(params?: ListRunsParams) {
-  return v1Paginated<V1Run[]>('/api/v1/runs', { method: 'GET', params });
+export async function listRuns(params?: ListRunsParams, opts?: V1RequestOpts) {
+  // opts 透传（原因：脉冲流 ticker 后台轮询需 skipErrorHandler，
+  // 否则后端不可用时 30s/3s 一拍形成全局弹错风暴）
+  return v1Paginated<V1Run[]>('/api/v1/runs', {
+    method: 'GET',
+    params,
+    ...(opts || {}),
+  });
 }
 
 export async function getRun(runId: string) {

@@ -14,6 +14,7 @@ import { App, ConfigProvider, Tooltip } from 'antd';
 import React, { useEffect } from 'react';
 
 import defaultSettings, { themeConfig } from '../config/defaultSettings';
+import { CommandPaletteProvider } from './components/CommandPalette';
 import DeckHeader from './components/DeckHeader';
 import ErrorBoundary from './components/ErrorBoundary';
 import GlobalSyncIndicator from './components/GlobalSyncIndicator';
@@ -52,8 +53,12 @@ function AppContent({ children }: { children: React.ReactNode }) {
       <App>
         <RequestErrorBridge />
         {/* 全局 Inspector 单例：wall 下也挂（投屏态概览仍渲染 RecentRuns，
-            其点击句柄来自本 Provider；DeckHeader/ticker 仅常态渲染） */}
-        <RunInspectorProvider>{frame}</RunInspectorProvider>
+            其点击句柄来自本 Provider；DeckHeader/ticker 仅常态渲染）。
+            ⌘K 面板嵌于 Inspector 之内：run 深链命令要经 useRunInspector
+            直达检视（原因：Provider 依赖顺序） */}
+        <RunInspectorProvider>
+          <CommandPaletteProvider>{frame}</CommandPaletteProvider>
+        </RunInspectorProvider>
       </App>
     </ConfigProvider>
   );

@@ -3,6 +3,7 @@ import { useModel } from '@umijs/max';
 import { Button, Tooltip } from 'antd';
 import React from 'react';
 
+import { useCommandPalette } from './CommandPalette';
 import PulseTicker from './PulseTicker';
 import TopBarStatus from './TopBarStatus';
 
@@ -18,6 +19,7 @@ import TopBarStatus from './TopBarStatus';
 const DeckHeader: React.FC = () => {
   const { initialState } = useModel('@@initialState');
   const version = initialState?.version;
+  const { open: openPalette } = useCommandPalette();
   return (
     <>
       <header className="deck-header">
@@ -27,13 +29,13 @@ const DeckHeader: React.FC = () => {
         </div>
         <TopBarStatus />
         <div className="deck-header-actions">
-          {/* ⌘K 入口占位（原因：命令面板 C3 落地后接 open 状态，先占住
-            原型顶栏右侧的搜索位，避免二次改版式） */}
+          {/* C3 落地：搜索位接命令面板（原因：与 ⌘K 快捷键同一 open 入口） */}
           <Tooltip title="命令面板 ⌘K">
             <Button
               type="text"
               icon={<SearchOutlined />}
               aria-label="打开命令面板"
+              onClick={openPalette}
             />
           </Tooltip>
           <Tooltip title="投屏模式">

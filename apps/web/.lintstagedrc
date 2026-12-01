@@ -1,8 +1,5 @@
 {
-  "**/*.{js,jsx,tsx,ts,css,less}": [
-    "npx @biomejs/biome check --write"
-  ],
-  "src/**/*.md": [
+  "**/*.{js,jsx,tsx,ts,css}": [
     "npx @biomejs/biome check --write"
   ]
 }

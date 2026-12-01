@@ -57,6 +57,21 @@ func getOverview(c *gin.Context) {
 		RecentRuns: toV1RunsFromRecent(recent),
 	}
 
+	// active_run 此前从未赋值（字段恒省略），前端 GlobalSyncIndicator/HeroStatus
+	// 的「正在同步」态因此永不出现（原因：2026-12 审阅发现后补齐；duration_seconds
+	// 为 dashboard.GetActiveRun 实时计算的已运行时长）
+	if active := dashboard.GetActiveRun(); active != nil {
+		overview.ActiveRun = &Run{
+			RunID:        active.RunID,
+			Status:       active.Status,
+			SyncType:     active.TaskName,
+			StartedAt:    active.StartTime,
+			DurationSec:  active.DurationSec,
+			TotalRecords: active.RecordCount,
+			FormCount:    active.FormCount,
+		}
+	}
+
 	WriteData(c, http.StatusOK, overview)
 }
 
@@ -98,9 +113,11 @@ func toV1RunsFromRecent(recent []dashboard.RecentRun) []Run {
 	result := make([]Run, len(recent))
 	for i, r := range recent {
 		result[i] = Run{
+			RunID:        r.RunID,
 			Status:       r.Status,
 			SyncType:     r.TaskName,
 			StartedAt:    r.StartTime,
+			FinishedAt:   r.FinishTime,
 			DurationSec:  r.DurationSec,
 			TotalRecords: r.RecordCount,
 			FormCount:    r.FormCount,

@@ -86,6 +86,8 @@ type HealthStatus struct {
 
 // RecentRun holds a recent sync run summary.
 type RecentRun struct {
+	RunID       string  `json:"run_id"`
+	FinishTime  string  `json:"finish_time,omitempty"`
 	StartTime   string  `json:"start_time"`
 	TaskName    string  `json:"task_name"`
 	FormName    string  `json:"form_name"`
@@ -397,7 +399,16 @@ func GetRecentRuns(limit int) []RecentRun {
 			startTimeStr = r.StartTime.Format("01-02 15:04")
 		}
 
+		// 结束时间取运行库口径（与 GET /api/v1/runs 的 finished_at 同格式）；
+		// 运行中的 run 无 end_time，留空由前端显示为进行中
+		finishTimeStr := ""
+		if r.EndTime != nil && !r.EndTime.IsZero() {
+			finishTimeStr = r.EndTime.Local().Format("2006-01-02 15:04:05")
+		}
+
 		result = append(result, RecentRun{
+			RunID:       r.RunID,
+			FinishTime:  finishTimeStr,
 			StartTime:   startTimeStr,
 			TaskName:    taskName,
 			FormName:    displayForms,
@@ -409,6 +420,34 @@ func GetRecentRuns(limit int) []RecentRun {
 	}
 
 	return result
+}
+
+// GetActiveRun 返回最近一个 running 状态的运行摘要；无进行中任务时返回 nil。
+// DurationSec 按「现在 − 开始时间」实时计算（原因：库中 duration_seconds 要到
+// run 收尾才写入，进行中恒为 0；此前 overview 从未填充 active_run，导致全局
+// 同步指示器与概览 hero 的「正在同步」态永不出现，2026-12 审阅后补齐全链路面）
+func GetActiveRun() *RecentRun {
+	gdb := gormdb.DB
+	if gdb == nil {
+		return nil
+	}
+	var r gormdb.SyncRun
+	if err := gdb.Where("status = ?", "running").Order("start_time DESC").First(&r).Error; err != nil {
+		return nil
+	}
+	elapsed := time.Since(r.StartTime).Seconds()
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	return &RecentRun{
+		RunID:       r.RunID,
+		StartTime:   r.StartTime.Local().Format("01-02 15:04"),
+		TaskName:    r.SyncType,
+		Status:      r.Status,
+		FormCount:   r.FormCount,
+		RecordCount: int(r.TotalRecords),
+		DurationSec: elapsed,
+	}
 }
 
 func GetRiskItems(limit int) []RiskItem {

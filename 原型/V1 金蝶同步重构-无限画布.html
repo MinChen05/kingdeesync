@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title></title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #111110;
+    --bg-subtle: #191918;
+    --surface: #1e1e1d;
+    --surface-raised: #252524;
+    --border: rgba(255,255,255,0.06);
+    --border-hover: rgba(255,255,255,0.12);
+    --accent: #c89b6c;
+    --accent-dim: rgba(200,155,108,0.15);
+    --text: #e8e6e3;
+    --text-secondary: rgba(232,230,227,0.6);
+    --text-tertiary: rgba(232,230,227,0.32);
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.35), 0 2px 6px rgba(0,0,0,0.25);
+    --shadow-lg: 0 12px 40px rgba(0,0,0,0.45), 0 4px 12px rgba(0,0,0,0.3);
+    --shadow-drag: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1.5px var(--accent);
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-xl: 20px;
+    --font-sans: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-mono: "SF Mono", "Fira Code", "JetBrains Mono", "Cascadia Code", monospace;
+    --note-bg: #2a2520;
+    --note-border: rgba(200,155,108,0.2);
+    --transition-fast: 120ms cubic-bezier(0.25, 0.1, 0.25, 1);
+    --transition-normal: 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: var(--font-sans);
+    color: var(--text);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* grain overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 512px 512px;
+    mix-blend-mode: overlay;
+  }
+
+  /* ===== canvas viewport ===== */
+  .canvas-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    cursor: grab;
+  }
+  .canvas-viewport.panning { cursor: grabbing; }
+
+  .canvas-world {
+    position: absolute;
+    left: 0; top: 0;
+    width: 20000px; height: 20000px;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  /* ===== dot grid ===== */
+  .canvas-viewport {
+    --grid-color: rgba(255,255,255,0.04);
+  }
+
+  /* ===== draggable elements ===== */
+  .canvas-el {
+    position: absolute;
+    cursor: grab;
+    transition: box-shadow var(--transition-normal), transform var(--transition-fast);
+  }
+  .canvas-el:hover { z-index: 10; }
+  .canvas-el.dragging {
+    cursor: grabbing;
+    z-index: 999;
+    box-shadow: var(--shadow-drag) !important;
+    transform: scale(1.01);
+    transition: none;
+  }
+
+  /* ===== section header ===== */
+  .section-header {
+    position: absolute;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    white-space: nowrap;
+  }
+  .section-header .section-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    opacity: 0.8;
+  }
+  .section-header .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+  .section-header .section-line {
+    flex: none;
+    width: 48px;
+    height: 1px;
+    background: linear-gradient(90deg, var(--accent) 0%, transparent 100%);
+    opacity: 0.3;
+  }
+
+  /* ===== title ===== */
+  .canvas-title {
+    position: absolute;
+    pointer-events: none;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    color: var(--text);
+  }
+
+  /* ===== text block ===== */
+  .canvas-text {
+    position: absolute;
+    line-height: 1.7;
+    letter-spacing: 0.005em;
+    color: var(--text-secondary);
+    min-width: 200px;
+    max-width: 560px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* ===== tag ===== */
+  .canvas-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: border-color var(--transition-fast), background var(--transition-fast);
+    white-space: nowrap;
+  }
+  .canvas-tag:hover {
+    border-color: var(--border-hover);
+    background: var(--surface-raised);
+  }
+  .canvas-tag .tag-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+
+  /* ===== context card ===== */
+  .context-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    min-width: 220px;
+    transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
+  }
+  .context-card:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-md);
+  }
+  .context-card .card-head {
+    padding: 16px 20px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .context-card .card-head .head-indicator {
+    width: 3px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+  .context-card .card-head h3 {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--text);
+  }
+  .context-card .card-content {
+    padding: 0 20px 20px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .context-card .card-content ul {
+    list-style: none;
+    padding: 0;
+  }
+  .context-card .card-content li {
+    padding: 4px 0;
+    padding-left: 12px;
+    position: relative;
+  }
+  .context-card .card-content li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 11px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+  }
+
+  /* ===== design system card ===== */
+  .ds-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    transition: border-color var(--transition-normal), box-shadow var(--transition-normal);
+  }
+  .ds-card:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-md);
+  }
+  .ds-card .ds-head {
+    padding: 16px 20px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+  .ds-card .ds-body {
+    padding: 0 20px 20px;
+  }
+
+  /* color type */
+  .ds-card .color-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 8px;
+  }
+  .ds-card .color-chip {
+    aspect-ratio: 1;
+    border-radius: var(--radius-sm);
+    position: relative;
+    transition: transform var(--transition-fast);
+  }
+  .ds-card .color-chip:hover { transform: scale(1.08); }
+  .ds-card .color-chip .chip-label {
+    position: absolute;
+    bottom: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  /* typography type */
+  .ds-card .type-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ds-card .type-row {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+  }
+  .ds-card .type-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-tertiary);
+    min-width: 36px;
+    flex-shrink: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .ds-card .type-sample {
+    color: var(--text);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ===== color swatch (standalone) ===== */
+  .color-swatch-group {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 20px;
+  }
+  .swatch-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .swatch-circle {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255,255,255,0.08);
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  }
+  .swatch-circle:hover {
+    transform: scale(1.1);
+    box-shadow: var(--shadow-md);
+  }
+  .swatch-name {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+  .swatch-hex {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-tertiary);
+    text-align: center;
+  }
+
+  /* ===== type sample (standalone) ===== */
+  .type-sample-group {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 400px;
+  }
+  .type-sample-row {
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+  }
+  .type-sample-meta {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-tertiary);
+    min-width: 48px;
+    flex-shrink: 0;
+    letter-spacing: 0.04em;
+  }
+  .type-sample-text {
+    color: var(--text);
+    line-height: 1.25;
+  }
+
+  /* ===== note (sticky) ===== */
+  .canvas-note {
+    background: var(--note-bg);
+    border: 1px solid var(--note-border);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+    min-width: 200px;
+    max-width: 300px;
+    box-shadow: var(--shadow-sm);
+    transition: box-shadow var(--transition-normal), transform var(--transition-fast);
+  }
+  .canvas-note:hover {
+    box-shadow: var(--shadow-md);
+  }
+  .canvas-note .note-tag {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+    opacity: 0.7;
+    margin-bottom: 8px;
+  }
+  .canvas-note .note-body {
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--text-secondary);
+  }
+
+  /* ===== design page ===== */
+  .design-page {
+    background: #fff;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+    transition: box-shadow var(--transition-normal);
+  }
+  .design-page:hover {
+    box-shadow: 0 16px 56px rgba(0,0,0,0.5), 0 6px 16px rgba(0,0,0,0.35);
+  }
+  .design-page .page-content {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+  .page-label {
+    position: absolute;
+    bottom: -32px;
+    left: 0;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .page-label .label-num {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent);
+    opacity: 0.6;
+  }
+
+  /* ===== diagram ===== */
+  .canvas-diagram {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .canvas-diagram .diagram-content {
+    width: 100%;
+    height: 100%;
+    padding: 20px;
+  }
+
+  /* ===== zoom controls ===== */
+  .zoom-controls {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    z-index: 100;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+  }
+  .zoom-btn {
+    width: 36px; height: 36px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 15px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--transition-fast), color var(--transition-fast);
+  }
+  .zoom-btn:hover {
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+  }
+  .zoom-btn:active {
+    background: rgba(255,255,255,0.03);
+  }
+  .zoom-label {
+    min-width: 50px; height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-tertiary);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+
+  /* ===== coord indicator ===== */
+  .coord-indicator {
+    position: fixed;
+    bottom: 28px; left: 24px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    color: var(--text-tertiary);
+    z-index: 100;
+    padding: 4px 10px;
+    background: rgba(17,17,16,0.85);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* ===== keyboard hint ===== */
+  .kbd-hint {
+    position: fixed;
+    top: 20px; right: 24px;
+    z-index: 100;
+    font-size: 10px;
+    color: var(--text-tertiary);
+    display: flex;
+    gap: 12px;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+  }
+  .canvas-viewport:hover ~ .kbd-hint { opacity: 1; }
+  .kbd-hint kbd {
+    font-family: var(--font-mono);
+    padding: 2px 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 10px;
+  }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="canvas-viewport" id="viewport">
+  <div class="canvas-world" id="world"></div>
+</div>
+
+<div class="zoom-controls">
+  <button class="zoom-btn" id="zoomOut" aria-label="">&#8722;</button>
+  <div class="zoom-label" id="zoomLabel">100%</div>
+  <button class="zoom-btn" id="zoomIn" aria-label="">+</button>
+  <button class="zoom-btn" id="zoomReset" title="" aria-label="">&#8962;</button>
+</div>
+
+<div class="coord-indicator" id="coordIndicator">0, 0</div>
+
+<div class="kbd-hint" id="kbdHint"></div>
+
+<script>
+(() => {
+  // ═══════════════════════════════════════════════════════════
+  // LOCALIZE: instantiating agent MUST translate every value in
+  // UI_STRINGS to the user's conversation language. Machine fields
+  // (id/class/data-*) remain English.
+  // ═══════════════════════════════════════════════════════════
+  const UI_STRINGS = {
+    projectDescription: '金蝶云星空 → 本地 SQL Server 的同步运维 Console 全站重构。\n排障主链「发现失败 → 定位运行 → 一键重试」从断裂到贯通；信息架构按 观测 / 操作 / 配置 三分组重组。',
+    tags: ['全站重构 V1', '7 屏 · IA 三分组', 'runs 深链化', '演示数据'],
+    contextCards: {
+      pain: { title: '现状痛点', items: ['运行详情只是 Drawer，无深链、概览跳转丢 run_id', '双 Dashboard 并存，职责重叠 80%', '服务健康 5 处两数据源，可能互相矛盾', '后端故障与空数据在 UI 上不可区分'] },
+      actions: { title: '重构动作', items: ['runs 升一级域：列表 + /runs/:runId 详情路由', '看板并入概览「投屏模式」，菜单 7→6', '错误态三态包装 QueryState，全站统一', 'JobTable 手写 div → antd Table + 立即执行'] },
+      keep: { title: '保留边界', items: ['teal #0f766e 主色与 --tk-* 令牌体系', 'realDark 侧栏品牌感、全部业务信息域', '后端 API 零改动', '既有治理成果（轮询收敛 / skipErrorHandler）'] },
+    },
+    notes: {
+      boundary: { tag: '边界', body: '本页所有数字为演示数据；真实口径以 /api/v1 为准。原型可交互版见「V1 金蝶同步重构-可交互原型.html」。' },
+      flow: { tag: '闭环', body: '「重跑该表单」此前只预选不启动；重构后落地横幅 + 一键启动，补齐闭环最后一步。' },
+    },
+    typeSamples: { heading: '同步服务运行正常', subheading: '最近同步运行', bodyText: '数据链路连接稳定，所有同步服务均已就绪。', caption: '上次同步 10:30:00 · 增量 · 成功' },
+    docTitle: '无限画布 · 金蝶同步 Console 重构 V1',
+    zoom: { zoomIn: '放大', zoomOut: '缩小', reset: '重置视图' },
+    kbdHints: [['滚动', '平移'], ['Ctrl / ⌘ + 滚动', '缩放'], ['Ctrl / ⌘ + Z', '撤销布局']],
+    sections: { context: '01 · 项目背景 PROJECT CONTEXT', designSystem: '02 · 设计系统 DESIGN SYSTEM', deliverables: '03 · 设计稿（按操作流排列）DELIVERABLES' },
+  };
+
+  // Chrome strings live in UI_STRINGS too — applied here so the static HTML
+  // above carries no visible copy at all (machine-checkable invariant).
+  document.title = UI_STRINGS.docTitle;
+  document.getElementById('zoomIn').setAttribute('aria-label', UI_STRINGS.zoom.zoomIn);
+  document.getElementById('zoomOut').setAttribute('aria-label', UI_STRINGS.zoom.zoomOut);
+  document.getElementById('zoomReset').setAttribute('aria-label', UI_STRINGS.zoom.reset);
+  document.getElementById('kbdHint').innerHTML = UI_STRINGS.kbdHints
+    .map(([keys, action]) => `<span><kbd>${keys}</kbd> ${action}</span>`)
+    .join('');
+
+  const viewport = document.getElementById('viewport');
+  const world = document.getElementById('world');
+  const zoomLabel = document.getElementById('zoomLabel');
+  const coordIndicator = document.getElementById('coordIndicator');
+
+  /* ===== canvas state ===== */
+  let panX = 0, panY = 0, zoom = 1;
+  const MIN_ZOOM = 0.05, MAX_ZOOM = 8;
+
+  function updateTransform() {
+    world.style.transform = `translate(${panX}px,${panY}px) scale(${zoom})`;
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    updateGrid();
+  }
+
+  /* ===== dot grid ===== */
+  function updateGrid() {
+    const g = 40 * zoom;
+    const ox = panX % g, oy = panY % g;
+    viewport.style.backgroundImage = `radial-gradient(circle, var(--grid-color) 0.8px, transparent 0.8px)`;
+    viewport.style.backgroundSize = `${g}px ${g}px`;
+    viewport.style.backgroundPosition = `${ox}px ${oy}px`;
+  }
+
+  /* ===== panning ===== */
+  let isPanning = false, panSX, panSY;
+
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.target === viewport || e.target === world) {
+      isPanning = true;
+      panSX = e.clientX - panX;
+      panSY = e.clientY - panY;
+      viewport.classList.add('panning');
+      viewport.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    }
+  });
+  viewport.addEventListener('pointermove', (e) => {
+    if (!isPanning) return;
+    panX = e.clientX - panSX;
+    panY = e.clientY - panSY;
+    updateTransform();
+  });
+  viewport.addEventListener('pointerup', () => {
+    isPanning = false;
+    viewport.classList.remove('panning');
+  });
+
+  /* ===== wheel: trackpad scroll = pan, pinch/ctrl+scroll = zoom ===== */
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = viewport.getBoundingClientRect();
+
+    if (e.ctrlKey || e.metaKey) {
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const wx = (mx - panX) / zoom, wy = (my - panY) / zoom;
+      const factor = e.deltaY > 0 ? 0.95 : 1.05;
+      zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+      panX = mx - wx * zoom;
+      panY = my - wy * zoom;
+    } else {
+      const hasX = Math.abs(e.deltaX) > 0.5;
+      if (hasX || Math.abs(e.deltaX) > Math.abs(e.deltaY) * 0.3) {
+        panX -= e.deltaX;
+        panY -= e.deltaY;
+      } else {
+        const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+        const wx = (mx - panX) / zoom, wy = (my - panY) / zoom;
+        const factor = e.deltaY > 0 ? 0.95 : 1.05;
+        zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+        panX = mx - wx * zoom;
+        panY = my - wy * zoom;
+      }
+    }
+    updateTransform();
+  }, { passive: false });
+
+  /* ===== zoom buttons ===== */
+  function zoomAt(factor) {
+    const r = viewport.getBoundingClientRect();
+    const cx = r.width / 2, cy = r.height / 2;
+    const wx = (cx - panX) / zoom, wy = (cy - panY) / zoom;
+    zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+    panX = cx - wx * zoom;
+    panY = cy - wy * zoom;
+    updateTransform();
+  }
+  document.getElementById('zoomIn').onclick = () => zoomAt(1.25);
+  document.getElementById('zoomOut').onclick = () => zoomAt(0.8);
+  document.getElementById('zoomReset').onclick = () => { zoom = 1; panX = 0; panY = 0; updateTransform(); };
+  document.getElementById('zoomReset').title = UI_STRINGS.zoom.reset;
+
+  /* ===== coord indicator ===== */
+  viewport.addEventListener('pointermove', (e) => {
+    if (isPanning) return;
+    const r = viewport.getBoundingClientRect();
+    coordIndicator.textContent = `${Math.round((e.clientX - r.left - panX) / zoom)}, ${Math.round((e.clientY - r.top - panY) / zoom)}`;
+  });
+
+  /* ===== touch gestures ===== */
+  let lastPinchDist = null, lastPinchCenter = null;
+
+  viewport.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0], t1 = e.touches[1];
+      lastPinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      lastPinchCenter = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  viewport.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 2) return;
+    e.preventDefault();
+    const t0 = e.touches[0], t1 = e.touches[1];
+    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    const center = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
+    if (lastPinchDist > 0) {
+      const r = viewport.getBoundingClientRect();
+      const mx = center.x - r.left, my = center.y - r.top;
+      const wx = (mx - panX) / zoom, wy = (my - panY) / zoom;
+      zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * Math.pow(dist / lastPinchDist, 0.6)));
+      panX = mx - wx * zoom;
+      panY = my - wy * zoom;
+    }
+    if (lastPinchCenter) {
+      panX += center.x - lastPinchCenter.x;
+      panY += center.y - lastPinchCenter.y;
+    }
+    lastPinchDist = dist;
+    lastPinchCenter = center;
+    updateTransform();
+  }, { passive: false });
+
+  viewport.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) { lastPinchDist = null; lastPinchCenter = null; }
+  });
+
+  /* ===== undo ===== */
+  const undoStack = [];
+  function saveUndo() {
+    const s = [];
+    world.querySelectorAll('.canvas-el').forEach(el => {
+      s.push({ id: el.id, left: el.style.left, top: el.style.top });
+    });
+    undoStack.push({ panX, panY, zoom, assets: s });
+    if (undoStack.length > 60) undoStack.shift();
+  }
+  function undo() {
+    if (!undoStack.length) return;
+    const st = undoStack.pop();
+    panX = st.panX; panY = st.panY; zoom = st.zoom;
+    st.assets.forEach(a => {
+      const el = document.getElementById(a.id);
+      if (el) { el.style.left = a.left; el.style.top = a.top; }
+    });
+    updateTransform();
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+  });
+
+  /* ===== draggable ===== */
+  function makeDraggable(el) {
+    let dragging = false, sx, sy, ox, oy;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target instanceof Element && e.target.closest('button, a, input, textarea, select, [contenteditable]'))) return;
+      dragging = true;
+      el.classList.add('dragging');
+      saveUndo();
+      sx = e.clientX; sy = e.clientY;
+      ox = parseFloat(el.style.left); oy = parseFloat(el.style.top);
+      el.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      el.style.left = (ox + (e.clientX - sx) / zoom) + 'px';
+      el.style.top = (oy + (e.clientY - sy) / zoom) + 'px';
+    });
+    el.addEventListener('pointerup', () => {
+      if (dragging) { dragging = false; el.classList.remove('dragging'); }
+    });
+  }
+
+  /* ===== unique id ===== */
+  let _id = 0;
+  function uid(prefix) { return (prefix || 'el') + '-' + (++_id); }
+
+  /* ===== API: addSection ===== */
+  function addSection(rowY, label) {
+    const parts = label.split(' ');
+    const num = parts[0] || '';
+    const rest = parts.slice(1).join(' ');
+    const el = document.createElement('div');
+    el.className = 'section-header';
+    el.style.left = '60px';
+    el.style.top = rowY + 'px';
+    el.innerHTML = `<span class="section-line"></span><span class="section-num">${num}</span><span class="section-label">${rest}</span>`;
+    world.appendChild(el);
+    return rowY;
+  }
+
+  /* ===== API: addTitle ===== */
+  function addTitle(x, y, text, options = {}) {
+    const el = document.createElement('div');
+    el.className = 'canvas-title';
+    el.id = uid('title');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.fontSize = (options.fontSize || 48) + 'px';
+    if (options.fontWeight) el.style.fontWeight = options.fontWeight;
+    if (options.color) el.style.color = options.color;
+    if (options.maxWidth) el.style.maxWidth = options.maxWidth + 'px';
+    el.textContent = text;
+    world.appendChild(el);
+    return el;
+  }
+
+  /* ===== API: addText ===== */
+  function addText(x, y, text, options = {}) {
+    const el = document.createElement('div');
+    el.className = 'canvas-text canvas-el';
+    el.id = uid('text');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.fontSize = (options.fontSize || 14) + 'px';
+    if (options.color) el.style.color = options.color;
+    if (options.maxWidth) el.style.maxWidth = options.maxWidth + 'px';
+    el.textContent = text;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addTag ===== */
+  function addTag(x, y, label, options = {}) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('tag');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    const dotColor = options.color || 'var(--accent)';
+    el.innerHTML = `<div class="canvas-tag"><span class="tag-dot" style="background:${dotColor}"></span>${label}</div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addContextCard ===== */
+  function addContextCard(x, y, w, h, title, content) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('ctx');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    if (h) el.style.height = h + 'px';
+    el.innerHTML = `<div class="context-card" style="width:100%;${h ? 'height:100%' : ''}">
+      <div class="card-head"><div class="head-indicator"></div><h3>${title}</h3></div>
+      <div class="card-content">${content}</div>
+    </div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addDesignSystemCard ===== */
+  function addDesignSystemCard(x, y, w, h, type, data) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('ds');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    if (h) el.style.height = h + 'px';
+
+    let body = '';
+    if (type === 'color' && Array.isArray(data.colors)) {
+      body = `<div class="color-grid">${data.colors.map(c =>
+        `<div class="color-chip" style="background:${c.hex}"><span class="chip-label">${c.name || c.hex}</span></div>`
+      ).join('')}</div>`;
+    } else if (type === 'typography' && Array.isArray(data.samples)) {
+      body = `<div class="type-stack">${data.samples.map(s =>
+        `<div class="type-row"><span class="type-label">${s.label}</span><span class="type-sample" style="font-size:${s.size}px;font-weight:${s.weight || 400}">${s.text || 'Aa'}</span></div>`
+      ).join('')}</div>`;
+    } else if (typeof data.html === 'string') {
+      body = data.html;
+    }
+
+    el.innerHTML = `<div class="ds-card" style="width:100%;${h ? 'height:100%' : ''}">
+      <div class="ds-head">${data.title || type}</div>
+      <div class="ds-body">${body}</div>
+    </div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addColorSwatch ===== */
+  function addColorSwatch(x, y, colors) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('swatch');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.innerHTML = `<div class="color-swatch-group">${colors.map(c =>
+      `<div class="swatch-item">
+        <div class="swatch-circle" style="background:${c.hex}"></div>
+        <div class="swatch-name">${c.name || ''}</div>
+        <div class="swatch-hex">${c.hex}</div>
+      </div>`
+    ).join('')}</div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addTypeSample ===== */
+  function addTypeSample(x, y, samples) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('typesample');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.innerHTML = `<div class="type-sample-group">${samples.map(s =>
+      `<div class="type-sample-row">
+        <span class="type-sample-meta">${s.label}<br>${s.size}px</span>
+        <span class="type-sample-text" style="font-size:${s.size}px;font-weight:${s.weight || 400};${s.font ? 'font-family:' + s.font : ''}">${s.text || 'The quick brown fox'}</span>
+      </div>`
+    ).join('')}</div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addPage ===== */
+  let _pageNum = 0;
+  function addPage(x, y, w, h, label, htmlContent) {
+    _pageNum++;
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('page');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    el.style.height = (h + 40) + 'px';
+    el.innerHTML = `<div class="design-page" style="width:${w}px;height:${h}px;">
+      <div class="page-content">${htmlContent}</div>
+    </div>
+    <div class="page-label"><span class="label-num">${String(_pageNum).padStart(2,'0')}</span>${label}</div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addNote ===== */
+  function addNote(x, y, tag, text) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('note');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.innerHTML = `<div class="canvas-note">
+      <div class="note-tag">${tag}</div>
+      <div class="note-body">${text}</div>
+    </div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== API: addDiagram ===== */
+  function addDiagram(x, y, w, h, htmlContent) {
+    const el = document.createElement('div');
+    el.className = 'canvas-el';
+    el.id = uid('diagram');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+    el.innerHTML = `<div class="canvas-diagram" style="width:100%;height:100%;">
+      <div class="diagram-content">${htmlContent}</div>
+    </div>`;
+    world.appendChild(el);
+    makeDraggable(el);
+    return el;
+  }
+
+  /* ===== Layout helpers (overlap prevention) ===== */
+  function below(el, gap) { if (gap === undefined) gap = 20; return parseFloat(el.style.top) + el.offsetHeight + gap; }
+  function rightOf(el, gap) { if (gap === undefined) gap = 20; return parseFloat(el.style.left) + el.offsetWidth + gap; }
+  function maxY(els, gap) { if (gap === undefined) gap = 20; return Math.max(...els.map(e => parseFloat(e.style.top) + e.offsetHeight)) + gap; }
+  function maxX(els, gap) { if (gap === undefined) gap = 20; return Math.max(...els.map(e => parseFloat(e.style.left) + e.offsetWidth)) + gap; }
+
+  /* ===== expose API ===== */
+  window.canvas = { addSection, addTitle, addText, addTag, addContextCard, addDesignSystemCard, addColorSwatch, addTypeSample, addPage, addNote, addDiagram, below, rightOf, maxY, maxX };
+
+  /* ===== kingdee-sync redesign scene ===== */
+  const CSS = '<style>' +
+    '.kx{width:100%;height:100%;display:grid;grid-template-columns:200px 1fr;grid-template-rows:40px 1fr;font-family:"Noto Sans SC","PingFang SC",sans-serif;background:#f3f6f4;color:#334155;font-size:12px;overflow:hidden}' +
+    '.kx-side{grid-row:1/3;background:#102c30;color:#b9d4cf;padding:10px 8px;display:flex;flex-direction:column;gap:2px}' +
+    '.kx-brand{color:#f0fdfa;font-weight:600;font-size:12px;padding:6px 10px 10px;display:flex;gap:6px;align-items:center}' +
+    '.kx-g{font-size:9px;letter-spacing:.22em;color:#5d8d86;padding:10px 10px 3px}' +
+    '.kx-i{padding:6px 10px;border-radius:7px;display:flex;align-items:center;gap:7px;font-size:11px}' +
+    '.kx-i i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.65}' +
+    '.kx-i.on{background:rgba(45,212,191,.18);color:#5eead4;box-shadow:inset 2px 0 0 #2dd4bf}' +
+    '.kx-top{background:#fff;border-bottom:1px solid #e1e8e4;display:flex;align-items:center;padding:0 16px;font-size:10px;color:#64748b;gap:10px}' +
+    '.kx-pill{margin-left:auto;display:inline-flex;gap:5px;align-items:center;border-radius:999px;background:#e6f5f1;color:#0f766e;padding:2px 9px;font-size:9px}' +
+    '.kx-main{padding:14px 16px;overflow:hidden}' +
+    '.kx-h{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}' +
+    '.kx-h b{font-size:16px;color:#0f272c}.kx-h span{color:#64748b;font-size:10px}' +
+    '.kx-card{background:#fff;border:1px solid #e1e8e4;border-radius:10px;padding:10px 12px}' +
+    '.kx-hero{background:radial-gradient(120% 160% at 88% -20%,#1b5a52,#0c2729);color:#e7fffa;border-radius:12px;padding:14px 18px;display:flex;align-items:center;margin-bottom:10px}' +
+    '.kx-hero b{font-size:15px}.kx-hero p{color:#9ed5cb;font-size:10px;margin-top:3px}' +
+    '.kx-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px}' +
+    '.kx-kpi .n{font-size:24px;font-weight:700;color:#0f272c;font-family:"Barlow Semi Condensed",Arial}.kx-kpi .l{color:#64748b;font-size:10px}' +
+    '.kx-row2{display:grid;grid-template-columns:2fr 1fr;gap:10px}' +
+    '.kx-tbl{width:100%;border-collapse:collapse;font-size:10px}' +
+    '.kx-tbl th{color:#64748b;text-align:left;padding:5px 7px;border-bottom:1px solid #e1e8e4;background:#f7f9f8;font-weight:500}' +
+    '.kx-tbl td{padding:6px 7px;border-bottom:1px solid #eef2ef;white-space:nowrap}' +
+    '.kx-tag{display:inline-block;border-radius:999px;padding:1px 8px;font-size:9px;font-weight:500}' +
+    '.kx-ok{color:#15803d;background:#eaf7ee}.kx-bad{color:#dc2626;background:#fef0f0}.kx-run{color:#4f46e5;background:#eef0fd}.kx-warn{color:#d97706;background:#fff7e8}.kx-mute{color:#64748b;background:#f7f9f8}' +
+    '.kx-btn{display:inline-block;border-radius:7px;padding:5px 12px;font-size:10px;font-weight:500;background:#0f766e;color:#fff}' +
+    '.kx-btn.ghost{background:#fff;border:1px solid #d4dfd9;color:#334155}' +
+    '.kx-btn.hero{background:#ccfbf1;color:#0f3f39;font-weight:600}' +
+    '.kx-bar{height:6px;border-radius:99px;background:#eef2ef;overflow:hidden}.kx-bar i{display:block;height:100%;border-radius:99px}' +
+    '.kx-note{font-size:9px;color:#8a9aa5;margin-top:6px}' +
+    '.kx-ban{display:flex;gap:8px;align-items:center;background:#e6f5f1;border:1px solid #bfe5dc;color:#0d5c54;border-radius:9px;padding:7px 11px;font-size:10px;margin-bottom:10px}' +
+    '.kx-seg{display:inline-flex;background:#f7f9f8;border:1px solid #e1e8e4;border-radius:7px;padding:2px}.kx-seg b{padding:2px 10px;border-radius:5px;font-weight:400;font-size:10px;color:#64748b}.kx-seg b.on{background:#fff;color:#0f766e;font-weight:600;box-shadow:0 1px 2px rgba(15,39,44,.06)}' +
+    '.kx-log{background:#0c2729;color:#b9e8de;border-radius:8px;font-family:monospace;font-size:9px;line-height:1.7;padding:8px 10px;white-space:pre-wrap}' +
+    '.kx-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:10px}.kx-kv dt{color:#64748b}.kx-kv dd{color:#0f272c;font-weight:500}' +
+    '.kx-dot{display:inline-block;width:6px;height:6px;border-radius:50%}' +
+    '.kx-bars{display:flex;align-items:flex-end;gap:10px;height:96px;padding-top:8px}' +
+    '.kx-bars i{flex:1;border-radius:4px 4px 0 0;background:linear-gradient(#5eead4,#14b8a6)}' +
+    '</style>';
+  function side(a) {
+    const it = (id, txt) => '<div class="kx-i ' + (a === id ? 'on' : '') + '"><i></i>' + txt + '</div>';
+    return '<aside class="kx-side"><div class="kx-brand">&#10227; 金蝶数据同步</div>' +
+      '<div class="kx-g">观测</div>' + it('overview', '系统概览') + it('runs', '运行记录') + it('monitor', '监控分析') +
+      '<div class="kx-g">操作</div>' + it('sync', '同步管理') + it('schedule', '任务调度') +
+      '<div class="kx-g">配置</div>' + it('data', '数据配置') + it('system', '系统管理') +
+      '<div style="margin-top:auto;color:#4d7a74;font-size:8px;padding:8px 10px">V1 原型 · 演示数据</div></aside>';
+  }
+  function frame(active, crumb, body, pill) {
+    return CSS + '<div class="kx">' + side(active) +
+      '<div class="kx-top">' + crumb + '<span class="kx-pill"><span class="kx-dot" style="background:#4f46e5"></span>' + (pill || '空闲') + '</span></div>' +
+      '<div class="kx-main">' + body + '</div></div>';
+  }
+  const tbl = (cols, rows) => '<table class="kx-tbl"><thead><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+
+  function initDemo() {
+    /* ── Row 1 项目背景 ── */
+    addSection(40, UI_STRINGS.sections.context);
+    const t = addTitle(100, 96, '金蝶同步 Console · 全站重构', { fontSize: 56, fontWeight: 700 });
+    const d = addText(100, below(t, 16), UI_STRINGS.projectDescription, { fontSize: 15, maxWidth: 620 });
+    const ty = below(d, 20);
+    const tg1 = addTag(100, ty, UI_STRINGS.tags[0]);
+    const tg2 = addTag(rightOf(tg1, 10), ty, UI_STRINGS.tags[1]);
+    const tg3 = addTag(rightOf(tg2, 10), ty, UI_STRINGS.tags[2]);
+    addTag(rightOf(tg3, 10), ty, UI_STRINGS.tags[3]);
+
+    const cy = below(tg1, 30);
+    const li = arr => '<ul><li>' + arr.join('</li><li>') + '</li></ul>';
+    const c1 = addContextCard(100, cy, 340, null, UI_STRINGS.contextCards.pain.title, li(UI_STRINGS.contextCards.pain.items));
+    const c2 = addContextCard(470, cy, 340, null, UI_STRINGS.contextCards.actions.title, li(UI_STRINGS.contextCards.actions.items));
+    const c3 = addContextCard(840, cy, 320, null, UI_STRINGS.contextCards.keep.title, li(UI_STRINGS.contextCards.keep.items));
+    const dg = addDiagram(1190, cy, 560, 250,
+      '<div style="font-family:\'Noto Sans SC\',sans-serif;color:#cbd8d4;font-size:13px;line-height:2">' +
+      '<div style="letter-spacing:.14em;color:#5eead4;font-size:11px;margin-bottom:6px">排障主链（重构后）</div>' +
+      '<div>概览·发现失败 → 运行记录·失败筛选<br>→ <b style="color:#fff">/runs/:runId</b> 详情 → 一键重试 → retry run</div>' +
+      '<div style="margin-top:10px;letter-spacing:.14em;color:#5eead4;font-size:11px">重跑闭环</div>' +
+      '<div>监控·错误日志「重跑」 → <b style="color:#fff">/sync?forms=</b> 预选横幅<br>→ 一键启动 → 进度/日志跟随</div>' +
+      '<div style="margin-top:10px;color:#8a9aa5;font-size:11px">旧缺口：概览跳转丢 run_id · 详情无路由 · 重跑只预选</div></div>');
+
+    const ny = maxY([c1, c2, c3, dg], 30);
+    const n1 = addNote(100, ny, UI_STRINGS.notes.boundary.tag, UI_STRINGS.notes.boundary.body);
+    const n2 = addNote(rightOf(n1, 24), ny, UI_STRINGS.notes.flow.tag, UI_STRINGS.notes.flow.body);
+
+    /* ── Row 2 设计系统 ── */
+    const r2 = maxY([c1, c2, c3, dg, n1, n2], 90);
+    addSection(r2, UI_STRINGS.sections.designSystem);
+    const dy = r2 + 64;
+    const sw = (n, h, tk) => '<div class="swatch-item"><div class="swatch-circle" style="background:' + h + '"></div><div class="swatch-name">' + n + '</div><div class="swatch-hex">' + tk + '</div></div>';
+    const colorCard = addDesignSystemCard(100, dy, 500, null, 'color', {
+      title: '色板（沿用 --tk-* 令牌）',
+      html: '<div class="color-swatch-group" style="flex-wrap:wrap;gap:14px">' +
+        sw('主色', '#0f766e', '--tk-primary') + sw('主色浅', '#e6f5f1', '--tk-primary-soft') + sw('成功', '#15803d', '--tk-success') +
+        sw('危险', '#dc2626', '--tk-error') + sw('警示', '#d97706', '--tk-warning') + sw('运行中', '#4f46e5', '--tk-indigo') +
+        sw('正文', '#334155', '--tk-text') + sw('页面底', '#f3f6f4', '--tk-bg') + sw('侧栏', '#102c30', '--tk-nav') + '</div>',
+    });
+    const typeCard = addDesignSystemCard(630, dy, 430, null, 'typography', {
+      title: '字体（正文 Noto Sans SC · 数字 Barlow Semi Condensed）',
+      html: '<div class="type-sample-group">' +
+        '<div class="type-sample-row"><span class="type-sample-meta">Hero<br>22px/650</span><span class="type-sample-text" style="font-size:22px;font-weight:650">' + UI_STRINGS.typeSamples.heading + '</span></div>' +
+        '<div class="type-sample-row"><span class="type-sample-meta">区块<br>14.5px/620</span><span class="type-sample-text" style="font-size:14.5px;font-weight:620">' + UI_STRINGS.typeSamples.subheading + '</span></div>' +
+        '<div class="type-sample-row"><span class="type-sample-meta">正文<br>13px</span><span class="type-sample-text" style="font-size:13px">' + UI_STRINGS.typeSamples.bodyText + '</span></div>' +
+        '<div class="type-sample-row"><span class="type-sample-meta">辅助<br>11.5px</span><span class="type-sample-text" style="font-size:11.5px;color:#8a9aa5">' + UI_STRINGS.typeSamples.caption + '</span></div></div>',
+    });
+    const compCard = addDesignSystemCard(1090, dy, 300, null, 'components', {
+      title: '组件',
+      html: '<div style="display:flex;flex-direction:column;gap:10px">' +
+        '<span class="kx-btn">主按钮 · 立即增量同步</span>' +
+        '<span class="kx-btn ghost">次按钮 · 刷新</span>' +
+        '<div style="display:flex;gap:6px"><span class="kx-tag kx-ok">成功</span><span class="kx-tag kx-bad">失败</span><span class="kx-tag kx-run">运行中</span><span class="kx-tag kx-warn">部分</span></div>' +
+        '<div style="display:flex;gap:6px;align-items:center;font-size:11px;color:#64748b"><span style="width:30px;height:16px;border-radius:99px;background:#0f766e;position:relative"><span style="position:absolute;right:1px;top:1px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span>启用开关</div></div>',
+    });
+
+    /* ── Row 3 设计稿（按操作流） ── */
+    const r3 = maxY([colorCard, typeCard, compCard], 90);
+    addSection(r3, UI_STRINGS.sections.deliverables);
+    const py = r3 + 64, W = 1180, H = 660, G = 80;
+    const px = i => 100 + i * (W + G);
+
+    const ok = '<span class="kx-tag kx-ok">成功</span>', bad = '<span class="kx-tag kx-bad">失败</span>', warn = '<span class="kx-tag kx-warn">部分完成</span>', run = '<span class="kx-tag kx-run"><span class="kx-dot" style="background:#4f46e5"></span> 运行中</span>';
+    const full = '<span class="kx-tag" style="border:1px solid #d4dfd9;color:#64748b">全量</span>', inc = '<span class="kx-tag" style="border:1px solid #d4dfd9;color:#64748b">增量</span>';
+
+    addPage(px(0), py, W, H, '01 系统概览（含投屏模式开关）', frame('overview', '观测 / <b style="color:#0f272c">系统概览</b>',
+      '<div class="kx-h"><b>系统概览</b><span>3 秒实时 · 右上「投屏模式」替代独立大屏页</span></div>' +
+      '<div class="kx-hero"><div style="flex:1"><b>同步服务运行正常</b><p>上次同步 10:30:00 增量 · 成功 · 今日 18 次</p></div><span class="kx-btn hero">▶ 立即增量同步</span></div>' +
+      '<div class="kx-kpis"><div class="kx-card kx-kpi"><div class="l">今日运行</div><div class="n">18</div></div><div class="kx-card kx-kpi"><div class="l">成功率</div><div class="n">98.5%</div></div><div class="kx-card kx-kpi"><div class="l">失败</div><div class="n" style="color:#dc2626">1</div></div><div class="kx-card kx-kpi"><div class="l">平均耗时</div><div class="n">2′29″</div></div></div>' +
+      '<div class="kx-row2"><div class="kx-card"><div style="font-size:11px;margin-bottom:2px">近 7 天同步趋势</div><div class="kx-bars"><i style="height:78%"></i><i style="height:78%"></i><i style="height:73%"></i><i style="height:76%"></i><i style="height:30%"></i><i style="height:80%"></i><i style="height:18%;background:#0f766e"></i></div></div>' +
+      '<div class="kx-card"><div style="font-size:11px;margin-bottom:6px">近 7 天异常表单（可钻取）</div><div style="font-size:10px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between">1 · 即时库存<span class="kx-tag kx-bad">2197</span></div><div style="display:flex;justify-content:space-between">2 · 科目余额表<span class="kx-tag kx-bad">919</span></div><div style="display:flex;justify-content:space-between">3 · 销售出库单<span class="kx-tag kx-warn">723</span></div></div></div></div>' +
+      '<div class="kx-card" style="margin-top:10px"><div style="font-size:11px;margin-bottom:6px">最近同步运行 —— 每行直达 /runs/:runId（修复丢 run_id）</div>' +
+      tbl(['Run', '类型', '状态', '记录数', '开始'], [['…103000', full, ok, '38,204', '10:30'], ['…100000', inc, ok, '412', '10:00'], ['…080000', inc, bad, '108 / 63✗', '08:00']]) + '</div>', '空闲'));
+
+    addPage(px(1), py, W, H, '02 运行记录（新一级域）', frame('runs', '观测 / <b style="color:#0f272c">运行记录</b>',
+      '<div class="kx-h"><b>运行记录</b><span>runs 的家 · 承接原「最近异常」失败速查</span></div>' +
+      '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><span class="kx-seg"><b>全部</b><b class="on" style="color:#dc2626">失败 9</b><b>部分完成</b><b>成功</b></span><span class="kx-btn ghost">近 7 天 ▾</span><span class="kx-btn ghost">全部类型 ▾</span></div>' +
+      '<div class="kx-card">' + tbl(['Run ID', '类型', '状态', '表单(✗/总)', '记录(✗/总)', '耗时', '操作'],
+        [['20261201-080000', inc, bad, '<b style="color:#dc2626">3 / 21</b>', '108 / 63✗', '12m40s', '<span class="kx-btn">重试失败表单</span>'],
+         ['20261130-160000', inc, warn, '1 / 21', '512 / 18✗', '3m02s', '<span class="kx-btn">重试失败表单</span>'],
+         ['20261201-103000', full, ok, '0 / 21', '38,204', '4m12s', '—'],
+         ['20261201-100000', inc, ok, '0 / 21', '412', '1m05s', '—'],
+         ['20261201-093000', inc, ok, '0 / 1', '1,208', '0m41s', '—']]) +
+      '<div class="kx-note">行点击 → /runs/:runId 深链；失败 Segmented 一键过滤 = 原「最近异常」职责承接；分页 128 条</div></div>', '空闲'));
+
+    addPage(px(2), py, W, H, '03 运行详情 /runs/:runId（路由页）', frame('runs', '观测 / 运行记录 / <b style="color:#0f272c">20261201-080000</b>',
+      '<div class="kx-h"><b>20261201-080000</b><span>' + bad + ' 增量 · 调度触发 · 12m40s</span><span style="margin-left:auto" class="kx-btn">↻ 重试失败表单（3）</span></div>' +
+      '<div class="kx-ban">路由页可收藏 / 前进后退 / 概览·列表·日志三入口带参直达（替代 Drawer）</div>' +
+      '<div class="kx-row2"><div style="display:flex;flex-direction:column;gap:10px">' +
+      '<div class="kx-card"><div style="font-size:11px;margin-bottom:6px">表单明细（失败 3 / 成功 18）</div>' +
+      ['即时库存|97%|#dc2626', '科目余额表|88%|#dc2626', '销售出库单|92%|#dc2626', '采购入库单|100%|#15803d', '物料清单|100%|#15803d'].map(r => { const p = r.split('|'); return '<div style="display:flex;gap:8px;align-items:center;font-size:10px;margin-bottom:5px"><span style="width:88px">' + p[0] + '</span><span class="kx-bar" style="flex:1"><i style="width:' + p[1] + ';background:' + p[2] + '"></i></span>' + (p[2].includes('dc') ? bad : ok) + '</div>'; }).join('') + '</div>' +
+      '<div class="kx-card"><div style="font-size:11px;margin-bottom:6px">错误列表（按表单×原因聚合）</div><div style="font-size:10px;color:#64748b;border-left:3px solid #dc2626;padding-left:8px;margin-bottom:6px"><b style="color:#dc2626">即时库存</b> 网关 504 重试 3 次未果</div><div style="font-size:10px;color:#64748b;border-left:3px solid #dc2626;padding-left:8px;margin-bottom:6px"><b style="color:#dc2626">科目余额表</b> FACCOUNTTYPE 映射缺失 ×4</div></div></div>' +
+      '<div style="display:flex;flex-direction:column;gap:10px"><div class="kx-card"><dl class="kx-kv"><dt>触发</dt><dd>调度 default_incremental</dd><dt>记录</dt><dd>108（失败 63）</dd><dt>断点</dt><dd>checkpoint 已落 · 可续传</dd><dt>预算</dt><dd>12m40s / 120m</dd></dl></div>' +
+      '<div class="kx-card" style="font-size:10px;color:#64748b"><div style="font-size:11px;color:#334155;margin-bottom:6px">执行时间线</div><div style="border-left:2px solid #e1e8e4;padding-left:10px;line-height:1.9">08:00 调度命中<br>08:12 即时库存 504 ×3 → 判失败<br>08:12 收尾：钉钉异常推送</div></div></div></div>', '空闲'));
+
+    addPage(px(3), py, W, H, '04 同步管理（重跑闭环横幅）', frame('sync', '操作 / <b style="color:#0f272c">同步管理</b>',
+      '<div class="kx-ban">✓ 已按监控日志预选表单：<b>即时库存</b> + 18 个上次配置记忆 <span class="kx-btn" style="margin-left:auto">立即启动同步</span><span style="opacity:.6">✕</span></div>' +
+      '<div style="display:grid;grid-template-columns:5fr 7fr;gap:10px">' +
+      '<div class="kx-card"><div style="font-size:11px;margin-bottom:6px">同步配置</div><span class="kx-seg"><b class="on">增量</b><b>全量</b></span>' +
+      '<div style="font-size:10px;margin:8px 0 4px;color:#64748b">表单范围 · 已选 19/21</div>' +
+      '<div style="border:1px solid #e1e8e4;border-radius:8px;padding:5px;font-size:10px;line-height:2"><div>☑ 采购入库单 · 采购域</div><div style="outline:1.5px solid #0f766e;border-radius:4px;padding-left:2px">☑ 即时库存 · <b style="color:#0f766e">日志预选</b></div><div>☑ 销售订单 · 销售域</div><div>☐ 生产订单主表 · 生产域</div></div>' +
+      '<span class="kx-btn" style="width:100%;text-align:center;margin-top:8px;display:block">▶ 启动同步</span></div>' +
+      '<div style="display:flex;flex-direction:column;gap:10px"><div class="kx-card"><div style="display:flex;font-size:10px;margin-bottom:6px"><span class="kx-tag kx-run">运行中</span><span style="margin-left:auto;color:#64748b">3 / 19 表单</span></div><div class="kx-bar"><i style="width:16%;background:linear-gradient(90deg,#0f766e,#2dd4bf)"></i></div><div style="font-size:10px;color:#64748b;margin-top:8px">✓ 采购入库单 45 · 62% 采购订单 · 待 销售订单</div></div>' +
+      '<div class="kx-card"><div style="display:flex;font-size:11px;margin-bottom:6px">事件日志<span style="margin-left:auto"><span class="kx-btn ghost">复制</span> <span class="kx-btn ghost">清空</span></span></div><div class="kx-log">[11:00:02] 采购入库单 开始（游标 11-30 18:00）\n[11:00:41] ✓ 采购入库单 45 条 / 0 失败\n[11:00:58] ⚠ 采购订单 网关 502，重试 1/3</div><div class="kx-note">清空=真清空+停止跟随，「继续跟随」恢复（修复伪回流）</div></div></div></div>', '同步中'));
+
+    addPage(px(4), py, W, H, '05 任务调度（antd Table + 立即执行）', frame('schedule', '操作 / <b style="color:#0f272c">任务调度</b>',
+      '<div class="kx-h"><b>任务调度</b><span>手写 div 列表 → antd Table</span><span style="margin-left:auto"><span class="kx-btn ghost">■ 停止调度器（新增 Popconfirm）</span> <span class="kx-btn">＋ 新建任务</span></span></div>' +
+      '<div class="kx-card">' + tbl(['☐', '任务', 'Cron', '中文预览', '范围', '上次', '启用', '操作'],
+        [['☐', '<b>default_incremental</b>', '0 0 */2 * * 1-6', '工作日每 2 小时', '21 表单', ok, '●开', '<span class="kx-btn">立即执行</span> <span class="kx-btn ghost">编辑</span>'],
+         ['☐', '<b>inventory_full_hourly</b>', '0 30 * * * *', '每小时 :30', '1 表单', ok, '●开', '<span class="kx-btn">立即执行</span> <span class="kx-btn ghost">编辑</span> <span class="kx-btn ghost" style="color:#dc2626">删除</span>'],
+         ['☐', '<b>weekly_full</b>', '0 0 2 * * 0', '每周日 02:00', '全量', ok, '●开', '<span class="kx-btn">立即执行</span> <span class="kx-btn ghost">编辑</span> <span class="kx-btn ghost" style="color:#dc2626">删除</span>']]) +
+      '<div class="kx-note">立即执行 = 按任务 forms/type 直接 createRun（验证不再等 cron）；停调度/批量操作补 Popconfirm；批量选择走 antd Table selection</div></div>', '空闲'));
+
+    addPage(px(5), py, W, H, '06 监控分析（瘦身后）', frame('monitor', '观测 / <b style="color:#0f272c">监控分析</b>',
+      '<div class="kx-h"><b>监控分析</b><span>30 天统计 · 错误日志 · 诊断（RecentErrors 已并入运行记录）</span></div>' +
+      '<div class="kx-kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kx-card kx-kpi"><div class="l">30 天运行/失败</div><div class="n">612 / 9</div></div><div class="kx-card kx-kpi"><div class="l">30 天记录</div><div class="n">214 万</div></div><div class="kx-card kx-kpi"><div class="l">异常表单</div><div class="n">6</div></div></div>' +
+      '<div class="kx-row2"><div class="kx-card"><div style="font-size:11px;margin-bottom:6px">错误日志（级别/窗口筛选）</div>' +
+      tbl(['时间', '级别', '表单', '信息', '操作'],
+        [['10:12', bad, '即时库存', '网关 504', '<span class="kx-btn ghost">重跑</span> <span class="kx-btn ghost">查运行→</span>'],
+         ['09:58', warn, '科目余额表', '映射缺失 ×4', '<span class="kx-btn ghost">重跑</span> <span class="kx-btn ghost">查运行→</span>'],
+         ['09:52', bad, '销售出库单', '主键冲突 ×2', '<span class="kx-btn ghost">重跑</span> <span class="kx-btn ghost">查运行→</span>']]) +
+      '<div class="kx-note">「查运行」= 新增深链桥 /runs/:runId</div></div>' +
+      '<div style="display:flex;flex-direction:column;gap:10px"><div class="kx-card"><div style="font-size:11px;margin-bottom:6px">异常表单 Top3</div>' +
+      ['即时库存|100%|#dc2626|2197', '科目余额表|42%|#dc2626|919', '销售出库单|33%|#d97706|723'].map(r => { const p = r.split('|'); return '<div style="display:flex;gap:8px;align-items:center;font-size:10px;margin-bottom:5px"><span style="width:80px">' + p[0] + '</span><span class="kx-bar" style="flex:1"><i style="width:' + p[1] + ';background:' + p[2] + '"></i></span>' + p[3] + '</div>'; }).join('') + '</div>' +
+      '<div class="kx-card"><div style="font-size:11px;margin-bottom:6px">系统诊断（v1/diagnostics + 重测）</div><div style="font-size:10px;line-height:2">金蝶 API ' + ok + ' 目标库 ' + ok + ' 状态库 ' + ok + ' 调度 ' + ok + '</div></div></div></div>', '空闲'));
+
+    addPage(px(6), py, W, H, '07 数据配置（统一 FormPicker）', frame('data', '配置 / <b style="color:#0f272c">数据配置</b>',
+      '<div class="kx-h"><b>数据配置</b><span>行点击 → 配置抽屉；批量启用/停用新增确认</span><span style="margin-left:auto"><span class="kx-btn ghost">全部停用（Popconfirm）</span></span></div>' +
+      '<div class="kx-card">' + tbl(['表单名', 'FormId', '最近同步', '状态', '记录数', '异常', '启用', '操作'],
+        [['<b>即时库存</b>', 'STK_InstantInventory', '10:30', ok, '1,208', '<b style="color:#dc2626">13</b>', '●开', '<span class="kx-btn ghost">配置</span> <span class="kx-btn ghost">同步→</span>'],
+         ['<b>采购入库单</b>', 'STK_InStock', '10:00', ok, '45', '0', '●开', '<span class="kx-btn ghost">配置</span> <span class="kx-btn ghost">同步→</span>'],
+         ['<b>科目余额表</b>', 'GL_RPTBalance', '08:12', bad, '4', '<b style="color:#dc2626">4</b>', '●开', '<span class="kx-btn ghost">配置</span> <span class="kx-btn ghost">同步→</span>']]) +
+      '<div class="kx-note">「同步」带 ?forms= 进同步管理并亮横幅；表单勾选器与同步管理/调度编辑共用同一 FormPicker（三处合一）</div></div>' +
+      '<div class="kx-card" style="margin-top:10px;width:340px;float:right"><div style="font-size:11px;margin-bottom:8px">配置抽屉（示意）</div><div style="font-size:10px;color:#64748b;margin-bottom:4px">字段 field_keys</div><div style="display:flex;gap:5px;font-size:9px;margin-bottom:8px"><span class="kx-tag kx-mute">FMATERIALID ✕</span><span class="kx-tag kx-mute">FREALQTY ✕</span><span class="kx-tag kx-mute">+ 添加</span></div><div style="font-size:10px;color:#64748b;margin-bottom:4px">过滤 filter_string</div><div style="border:1px solid #d4dfd9;border-radius:6px;padding:5px 8px;background:#f7f9f8">FStoreId = "1"</div></div>', '空闲'));
+
+    addPage(px(7), py, W, H, '08 系统管理（只读参数 + 归档）', frame('system', '配置 / <b style="color:#0f272c">系统管理</b>',
+      '<div class="kx-h"><b>系统管理</b><span>系统配置 · 维护操作 · 关于</span></div>' +
+      '<div style="display:flex;gap:14px;font-size:11px;border-bottom:1px solid #e1e8e4;margin-bottom:12px"><b style="color:#0f766e;border-bottom:2px solid #0f766e;padding-bottom:6px">系统配置</b><span>维护操作</span><span>关于</span></div>' +
+      '<div class="kx-row2"><div class="kx-card"><div style="font-size:11px;margin-bottom:8px">运行参数 <span class="kx-tag kx-mute">只读</span></div><dl class="kx-kv"><dt>QPS 上限</dt><dd>100</dd><dt>熔断阈值</dt><dd>连续 5 次失败</dd><dt>归档保留期</dt><dd>90 天（archive_retention_days）</dd><dt>自动归档</dt><dd>每日 03:30</dd></dl></div>' +
+      '<div class="kx-card"><div style="font-size:11px;margin-bottom:8px">状态库维护</div><div style="font-size:10px;color:#64748b;margin-bottom:8px">3.8 MB · 上次归档 10:49（清孤儿 815 行）</div><div style="display:flex;gap:8px;align-items:center"><span class="kx-btn ghost">保留 90 天 ▾</span><span class="kx-btn">执行归档清理（Popconfirm：硬删 + VACUUM 返回各表计数）</span></div></div></div>', '空闲'));
+  }
+
+  initDemo();
+
+  const r = viewport.getBoundingClientRect();
+  panX = r.width * 0.04;
+  panY = r.height * 0.04;
+  updateTransform();
+})();
+</script>
+</body>
+</html>

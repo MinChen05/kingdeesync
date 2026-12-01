@@ -49,8 +49,11 @@ export async function getInitialState(): Promise<{
 }
 
 const menuNameMap: Record<string, string> = {
+  // 分组标题（原因：V3 信息架构按 观测/操作/配置 三分组重排菜单）
+  grpObserve: '观 测',
+  grpOperate: '操 作',
+  grpConfig: '配 置',
   overview: '系统概览',
-  dashboard: '数据看板',
   sync: '同步管理',
   schedule: '任务调度',
   data: '数据配置',
@@ -58,48 +61,70 @@ const menuNameMap: Record<string, string> = {
   system: '系统管理',
 };
 
-export const layout: RunTimeLayoutConfig = ({ initialState }) => ({
-  menuDataRender: (menuList: MenuDataItem[]) => {
-    const transform = (items: MenuDataItem[]): MenuDataItem[] =>
-      items.map((item) => ({
+export const layout: RunTimeLayoutConfig = ({ initialState }) => {
+  // 投屏模式（原因：V3 用 ?wall=1 把概览切成全屏大屏，替代独立大屏菜单，
+  // 隐藏导航后内容区即整块屏幕。RunTimeLayoutConfig 参数不含 location，
+  // 故读 window.location.search；投屏入口按大屏 kiosk 场景以整页跳转方式
+  // 进入/退出，不依赖 SPA 内查询参数切换）
+  const wall =
+    typeof window !== 'undefined' && window.location.search.includes('wall=1');
+  return {
+    menuDataRender: (menuList: MenuDataItem[]) => {
+      const named: MenuDataItem[] = menuList.map((item) => ({
         ...item,
         name: item.name ? menuNameMap[item.name] || item.name : item.name,
-        children: item.children ? transform(item.children) : undefined,
       }));
-    return transform(menuList);
-  },
-  bgLayoutImgList: [],
-  footerRender: false,
-  menuHeaderRender: () => (
-    <div className="brand-lockup">
-      <SyncLogo size={32} />
-      <span className="brand-name">金蝶数据同步</span>
-    </div>
-  ),
-  avatarProps: {
-    src: '',
-    title: '',
-    render: () => null,
-  },
-  menuItemRender: (item, dom) =>
-    item.path ? (
-      <Link to={item.path} prefetch>
-        {dom}
-      </Link>
-    ) : (
-      dom
+      // V3 三分组：路由保持扁平，分组在菜单层组装（原因：见 routes.ts 注释，
+      // 无 path 的分组父节点会令 exportStatic 构建崩溃）
+      const groups: { key: string; paths: string[] }[] = [
+        { key: 'grpObserve', paths: ['/overview', '/runs', '/monitor'] },
+        { key: 'grpOperate', paths: ['/sync', '/schedule'] },
+        { key: 'grpConfig', paths: ['/data', '/system'] },
+      ];
+      const grouped: MenuDataItem[] = groups.map((g) => ({
+        name: menuNameMap[g.key],
+        key: g.key,
+        children: named.filter((i) => i.path && g.paths.includes(i.path)),
+      }));
+      const leftovers = named.filter(
+        (i) => !i.path || !groups.some((g) => g.paths.includes(i.path ?? '')),
+      );
+      return [...grouped, ...leftovers];
+    },
+    bgLayoutImgList: [],
+    footerRender: false,
+    menuHeaderRender: () => (
+      <div className="brand-lockup">
+        <SyncLogo size={32} />
+        <span className="brand-name">金蝶数据同步</span>
+      </div>
     ),
-  links: initialState?.version
-    ? [
-        <div key="version" className="sider-version">
-          <span>SYNC CONSOLE</span>
-          <span>v{initialState.version}</span>
-        </div>,
-      ]
-    : [],
-  childrenRender: (children) => <AppContent>{children}</AppContent>,
-  ...initialState?.settings,
-});
+    avatarProps: {
+      src: '',
+      title: '',
+      render: () => null,
+    },
+    menuItemRender: (item, dom) =>
+      item.path ? (
+        <Link to={item.path} prefetch>
+          {dom}
+        </Link>
+      ) : (
+        dom
+      ),
+    links: initialState?.version
+      ? [
+          <div key="version" className="sider-version">
+            <span>SYNC CONSOLE</span>
+            <span>v{initialState.version}</span>
+          </div>,
+        ]
+      : [],
+    childrenRender: (children) => <AppContent>{children}</AppContent>,
+    ...initialState?.settings,
+    ...(wall ? { menuRender: false, headerRender: false } : {}),
+  };
+};
 
 export const request: RequestConfig = {
   ...errorConfig,

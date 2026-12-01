@@ -1,6 +1,12 @@
 /**
  * 金蝶数据同步工具 - Ant Design Pro 路由配置
  * name 使用英文 key，中文显示在 app.tsx 中映射（原因：避免 ProLayout 国际化报错）
+ *
+ * 注意：路由保持扁平，「观测 / 操作 / 配置」分组在 app.tsx 的 menuDataRender
+ * 菜单层组装（原因：exportStatic 构建会遍历路由读取 path，无 path 的分组
+ * 父节点会令其崩溃；菜单分组不依赖路由结构，ProLayout 按 menu 数据渲染）。
+ * /dashboard 重定向到 /overview（原因：大屏职责被概览+投屏模式吸收，
+ * 保留旧链接可达性，防止外部收藏死链）。
  */
 export default [
   {
@@ -10,10 +16,10 @@ export default [
     component: './Overview',
   },
   {
-    path: '/dashboard',
-    name: 'dashboard',
-    icon: 'desktop',
-    component: './Overview/Dashboard',
+    path: '/monitor',
+    name: 'monitor',
+    icon: 'radarChart',
+    component: './monitor',
   },
   {
     path: '/sync',
@@ -34,16 +40,14 @@ export default [
     component: './data',
   },
   {
-    path: '/monitor',
-    name: 'monitor',
-    icon: 'radarChart',
-    component: './monitor',
-  },
-  {
     path: '/system',
     name: 'system',
     icon: 'setting',
     component: './system',
+  },
+  {
+    path: '/dashboard',
+    redirect: '/overview',
   },
   {
     path: '/',

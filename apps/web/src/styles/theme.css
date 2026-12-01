@@ -1,35 +1,36 @@
 :root {
-  --tk-primary: #0f766e;
-  --tk-primary-hover: #0d9488;
-  --tk-primary-soft: #e6f5f1;
-  --tk-success: #15803d;
-  --tk-success-soft: #eaf7ee;
-  --tk-error: #dc2626;
-  --tk-error-soft: #fef0f0;
-  --tk-warning: #d97706;
-  --tk-warning-soft: #fff7e8;
-  --tk-unknown: #94a3b8;
-  --tk-indigo: #4f46e5;
+  /* SYNC DECK V3 深色任务控制台色板（原因：前端重构定稿方向，见 原型/V3 SYNC DECK任务控制台-可交互原型.html） */
+  --tk-primary: #00b368;
+  --tk-primary-hover: #00d77d;
+  --tk-primary-soft: rgba(61, 255, 160, 0.1);
+  --tk-success: #3dffa0;
+  --tk-success-soft: rgba(61, 255, 160, 0.12);
+  --tk-error: #ff6f6f;
+  --tk-error-soft: rgba(255, 111, 111, 0.12);
+  --tk-warning: #ffc85c;
+  --tk-warning-soft: rgba(255, 200, 92, 0.12);
+  --tk-unknown: #6b857a;
+  --tk-indigo: #61b8ff;
 
-  --tk-text: #334155;
-  --tk-text-light: #132d32;
-  --tk-muted: #64748b;
-  --tk-dim: #8a9aa5;
-  --tk-bright: #0f272c;
+  --tk-text: #dbe9e0;
+  --tk-text-light: #f4fbf7;
+  --tk-muted: #8ba697;
+  --tk-dim: #5c7568;
+  --tk-bright: #f4fbf7;
 
-  --tk-bg: #f3f6f4;
-  --tk-surface: #ffffff;
-  --tk-surface-subtle: #f7f9f8;
-  --tk-border: #e1e8e4;
-  --tk-border-strong: #d4dfd9;
-  --tk-nav: #102c30;
-  --tk-hero-accent: #5eead4;
+  --tk-bg: #0a0e0c;
+  --tk-surface: #0f1613;
+  --tk-surface-subtle: #131d18;
+  --tk-border: #1e2b25;
+  --tk-border-strong: #2c3f36;
+  --tk-nav: #0b1410;
+  --tk-hero-accent: #3dffa0;
 
   --tk-radius-sm: 8px;
   --tk-radius-md: 12px;
   --tk-radius-lg: 16px;
-  --tk-shadow-sm: 0 1px 2px rgba(15, 39, 44, 0.04);
-  --tk-shadow-md: 0 12px 32px rgba(15, 39, 44, 0.08);
+  --tk-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --tk-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
   --tk-motion-fast: 160ms;
   --tk-motion-base: 240ms;
   --tk-motion-slow: 420ms;

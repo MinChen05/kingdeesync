@@ -61,7 +61,7 @@ const RunHeatmap: React.FC = () => {
         skeletonRows={3}
       >
         {days.length > 0 ? (
-          <>
+          <div className="heat-wrap">
             <div
               className="heat-grid"
               role="img"
@@ -87,7 +87,7 @@ const RunHeatmap: React.FC = () => {
               ))}
               多
             </div>
-          </>
+          </div>
         ) : (
           <div className="heat-empty">暂无运行数据</div>
         )}

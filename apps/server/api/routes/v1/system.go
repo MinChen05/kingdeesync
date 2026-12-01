@@ -359,7 +359,11 @@ func createConfigSnapshot(c *gin.Context) {
 	var req struct {
 		Labels string `json:"labels"`
 	}
-	_ = c.ShouldBindJSON(&req)
+	// 允许空 body（快照可不带 labels），但非法 JSON 必须留痕而非静默当作无 labels
+	// （原因：吞错口径对齐——静默降级会让调用方的参数错误无从排障）
+	if err := c.ShouldBindJSON(&req); err != nil && err != io.EOF {
+		log.Printf("[API] createConfigSnapshot: invalid request body, labels ignored: %v", err)
+	}
 
 	// Read current config files
 	iniPath := config.ConfigPath()

@@ -164,6 +164,9 @@ func (m *SnapshotManager) DeleteOrphaned(ctx context.Context, rows []map[string]
 
 	deleted, err := m.writer.DeleteOrphaned(ctx, m.tableName, rows, pkCols)
 	if err != nil {
+		// 有意忽略 abort 错误：失败路径上的 best-effort 状态标记，原始删除错误
+		// 随下方 return 上抛；abort 再失败不应覆盖主错误（原因：吞错口径整治中
+		// 明确此类「失败路径兜底写」允许不记日志，但须声明意图防止误判为漏改）
 		_ = m.abort(fmt.Sprintf("orphan deletion failed: %v", err))
 		return 0, fmt.Errorf("delete orphaned rows: %w", err)
 	}

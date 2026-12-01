@@ -249,6 +249,25 @@ func (e *SyncEngine) HasLogCallback() bool {
 	return e.logCallback != nil
 }
 
+// parsePKColumns 解析 db.GetPrimaryKey 返回的逗号分隔主键列为 PK 列切片。
+// 逐列过 IsSQLIdentifier：pkCols 会被拼进 staging DDL、反连接删除与 MERGE 的
+// ON 条件，注入防线以「所有拼接点都过校验」为准，不依赖上游元数据碰巧干净
+// （原因：GetPrimaryKey 兜底路径 getPrimaryKeyFromDB 读取库元数据，异常列名可透传）。
+// 返回的 invalid 非空时调用方必须放弃依赖 PK 的写/删路径，fail-fast 而非带残缺列继续。
+func parsePKColumns(pkStr string) (cols []string, invalid []string) {
+	for _, p := range strings.Split(pkStr, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if config.IsSQLIdentifier(p) {
+			cols = append(cols, p)
+		} else {
+			invalid = append(invalid, p)
+		}
+	}
+	return cols, invalid
+}
+
 // logMsg calls the log callback if set.
 func (e *SyncEngine) logMsg(formName, level, message string) {
 	e.mu.RLock()
@@ -588,7 +607,11 @@ func (e *SyncEngine) PrepareRecovery(parentRunID string, dryRun bool) (*Recovery
 		return nil, err
 	}
 	if err := e.PrepareRun(recoveryRun.RunID, dryRun); err != nil {
-		_ = gormdb.FinishSyncRunWithRetry(recoveryRun.RunID, string(StatusFailed), 0, 0, 0, 0, 0, 0, 0, err.Error())
+		// 收尾写库失败记日志（原因：与 runs.go i7 吞错整治同口径——恢复 run 若
+		// 滞留 running 只能靠 3 小时兜底修复，无日志则期间完全不可见）
+		if ferr := gormdb.FinishSyncRunWithRetry(recoveryRun.RunID, string(StatusFailed), 0, 0, 0, 0, 0, 0, 0, err.Error()); ferr != nil {
+			log.Printf("[RECOVERY] run %s: finish after PrepareRun failure persist failed: %v (prepare err: %v)", recoveryRun.RunID, ferr, err)
+		}
 		return nil, err
 	}
 	plan.RunID = recoveryRun.RunID
@@ -1696,11 +1719,11 @@ func (e *SyncEngine) syncCursorForm(ctx, fetchCtx context.Context, runID, formNa
 	if syncType == "full" && !dryRun && !resumed {
 		pkStr := db.GetPrimaryKey(tableName)
 		if pkStr != "" {
-			pkCols := make([]string, 0, 2)
-			for _, p := range strings.Split(pkStr, ",") {
-				if p = strings.TrimSpace(p); p != "" {
-					pkCols = append(pkCols, p)
-				}
+			pkCols, invalidPK := parsePKColumns(pkStr)
+			if len(invalidPK) > 0 {
+				// 残缺 PK 下 staging/反连接会误删，跳过本轮孤儿清理（原因：宁可漏删一轮）
+				log.Printf("[SYNC-ENGINE] %s: PK columns %q failed identifier check, orphan cleanup disabled for this run", tableName, strings.Join(invalidPK, ","))
+				pkCols = nil
 			}
 			if len(pkCols) > 0 {
 				sqlWriter, isSQL := e.writer.(*SQLServerWriter)
@@ -2050,9 +2073,11 @@ func (e *SyncEngine) writeRowsWithMode(ctx context.Context, tableName string, ro
 	if pkStr == "" {
 		return UpsertResult{}, fmt.Errorf("no primary key defined for table %s", tableName)
 	}
-	pkCols := strings.Split(pkStr, ",")
-	for i := range pkCols {
-		pkCols[i] = strings.TrimSpace(pkCols[i])
+	pkCols, invalidPK := parsePKColumns(pkStr)
+	if len(invalidPK) > 0 {
+		// MERGE ON 条件由 pkCols 拼接，非法列名必须 fail-fast 而非带残缺列写入
+		// （原因：注入防线覆盖所有拼接点）
+		return UpsertResult{}, fmt.Errorf("primary key of table %s contains invalid identifier(s) %q", tableName, strings.Join(invalidPK, ","))
 	}
 
 	// Get existing columns in target table
@@ -2200,9 +2225,11 @@ func (e *SyncEngine) deleteOrphanedWithSnapshot(
 		log.Printf("[SNAPSHOT] Skipping orphan delete for %s: no PK configured", tableName)
 		return 0, nil
 	}
-	pkCols := strings.Split(pkStr, ",")
-	for i := range pkCols {
-		pkCols[i] = strings.TrimSpace(pkCols[i])
+	pkCols, invalidPK := parsePKColumns(pkStr)
+	if len(invalidPK) > 0 {
+		// 残缺 PK 下反连接删除会误伤，跳过孤儿清理（原因：与游标域同一 fail-safe 立场）
+		log.Printf("[SNAPSHOT] Skipping orphan delete for %s: PK identifier check failed for %q", tableName, strings.Join(invalidPK, ","))
+		return 0, nil
 	}
 
 	// Validate source data has valid PKs
@@ -2226,6 +2253,8 @@ func (e *SyncEngine) deleteOrphanedWithSnapshot(
 	// safely assume the snapshot is complete.
 	if inserted != len(rows) {
 		log.Printf("[FULL-SYNC] Warning: partial write for %s: fetched=%d written=%d, skipping orphan deletion", tableName, len(rows), inserted)
+		// 有意忽略 Abort 错误：上方 Warning 日志已留痕，Abort 仅推进快照状态机的
+		// best-effort 标记，此处失败不该改写「跳过孤儿清理」这一主结果（原因：吞错口径整治声明意图）
 		_ = mgr.Abort(fmt.Sprintf("partial write: fetched=%d written=%d", len(rows), inserted))
 		return 0, nil
 	}

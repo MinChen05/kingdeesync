@@ -169,6 +169,34 @@ func TestCreateRunEngineNotInitialized(t *testing.T) {
 	require.Equal(t, "SYNC_ENGINE_NOT_INITIALIZED", err["code"])
 }
 
+// reset 对外契约已撤销（原因：CONTEXT.md 定义 SyncType 仅 incremental/full，
+// reset 会清空目标表，误操作代价高）；runs 端点必须在守卫/建 run 之前拦截，
+// 非法 sync_type 不得留下任何 go_sync_runs 记录。
+func TestCreateRunRejectsInvalidSyncType(t *testing.T) {
+	r, db := setupRunTest(t)
+
+	oldEng, oldTask := syncEng, activeTask
+	t.Cleanup(func() {
+		syncEng, activeTask = oldEng, oldTask
+	})
+	syncEng = syncengine.NewSyncEngine()
+
+	for _, bad := range []string{"reset", "bogus"} {
+		rec := performRequest(r, http.MethodPost, "/api/v1/runs", fmt.Sprintf(`{"forms":["A"],"sync_type":"%s"}`, bad))
+		require.Equal(t, http.StatusBadRequest, rec.Code, "sync_type=%s 必须 400", bad)
+
+		var result map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &result))
+		errObj, ok := result["error"].(map[string]any)
+		require.True(t, ok)
+		require.Equal(t, "INVALID_REQUEST", errObj["code"])
+	}
+
+	var count int64
+	require.NoError(t, db.Model(&gormdb.SyncRun{}).Count(&count).Error)
+	require.Zero(t, count, "非法 sync_type 不得留下 sync run 记录")
+}
+
 // 回归测试：retryFailedForms 此前在 syncMutex.Lock 之后的所有出口都不解锁，
 // 首次调用即永久锁死全部 runs 接口（原因：批一修复死锁，防止回归）。
 // 通过注入 activeTask 让请求走"锁内发现已有任务 → 409"路径，

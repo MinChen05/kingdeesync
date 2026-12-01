@@ -28,7 +28,6 @@ import (
 	runtimecontrol "github.com/kingdee-sync/go/internal/runtime"
 	"github.com/kingdee-sync/go/internal/schedule"
 	"github.com/kingdee-sync/go/internal/syncengine"
-	"github.com/kingdee-sync/go/internal/task"
 	"github.com/kingdee-sync/go/internal/webhook"
 )
 
@@ -102,7 +101,8 @@ func main() {
 	}
 
 	// Init services
-	_ = task.NewService(engine)
+	// （原因：internal/task 整包为无调用点的死实现且含查目标库不存在表 sync_logs
+	// 的失真引用，按 F2 路线 A 移除，git 可考古；目标库遗留空壳表 sync_runs 另行登记清理）
 	_ = datasource.NewService()
 
 	// Init scheduler
@@ -115,6 +115,13 @@ func main() {
 	dingTalkNotifier := webhook.NewDingTalkNotifier(os.Getenv("DINGTALK_WEBHOOK_URL"), os.Getenv("DINGTALK_WEBHOOK_SECRET"))
 	schedule.SetRunCompletionHook(func(runID string) {
 		go func() {
+			// webhook 通知是旁路 goroutine，panic 不得击穿主进程（原因：进程级
+			// 兜底不应依赖被调方不 panic；Send 内部虽有重试但无 recover）
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("[WEBHOOK] completion hook panic recovered for run %s: %v", runID, r)
+				}
+			}()
 			gdb := gormdb.DB
 			if gdb == nil {
 				return

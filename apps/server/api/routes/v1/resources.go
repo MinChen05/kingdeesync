@@ -2,6 +2,7 @@ package v1
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"sort"
 
@@ -48,11 +49,17 @@ func listForms(c *gin.Context) {
 
 		var fieldMap map[string]string
 		if cfg.FieldMap != "" {
-			_ = json.Unmarshal([]byte(cfg.FieldMap), &fieldMap)
+			// 解析失败记日志并回退空映射（原因：FieldMap 损坏时此前前端静默看到
+			// 空映射，无任何线索指向状态库数据损坏；吞错口径与 runs.go i7 整治对齐）
+			if err := json.Unmarshal([]byte(cfg.FieldMap), &fieldMap); err != nil {
+				log.Printf("[API] form %s: malformed field_map in go_form_queries, serving empty map: %v", cfg.FormName, err)
+			}
 		}
 		var defaultValues map[string]interface{}
 		if cfg.DefaultValues != "" {
-			_ = json.Unmarshal([]byte(cfg.DefaultValues), &defaultValues)
+			if err := json.Unmarshal([]byte(cfg.DefaultValues), &defaultValues); err != nil {
+				log.Printf("[API] form %s: malformed default_values in go_form_queries, serving empty map: %v", cfg.FormName, err)
+			}
 		}
 
 		forms = append(forms, Form{

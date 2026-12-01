@@ -25,7 +25,6 @@ var (
 	syncEng         *syncengine.SyncEngine
 	activeTask      *activeSyncTask
 	syncMutex       sync.Mutex
-	lastSyncResult  *syncengine.SyncResult
 	syncStopTimeout = 30 * time.Second
 
 	// grantGuardForTrigger 目标库授予排队守卫（原因：与调度侧同一判定，注入点便于测试）
@@ -116,6 +115,16 @@ func createRun(c *gin.Context) {
 	if req.SyncType == "" {
 		req.SyncType = "incremental"
 	}
+	// sync_type 对外仅接受 incremental / full（原因：CONTEXT.md 定义 SyncType
+	// 公共契约仅两种，reset 为引擎内部兼容标签且会清空目标表，API 开放该入口
+	// 误操作代价高；与 schedules 端点同口径，2026-12-01 决策撤 UI+端点强制拦截）
+	if req.SyncType != "incremental" && req.SyncType != "full" {
+		WriteProblem(c, http.StatusBadRequest, Problem{
+			Code:    contract.CodeInvalidRequest,
+			Message: `sync_type must be "incremental" or "full"`,
+		})
+		return
+	}
 	dryRun := req.DryRun != nil && *req.DryRun
 
 	// 目标库排队守卫：被外部作业霸占内存授予时，本轮手动同步同样注定空跑，
@@ -191,7 +200,11 @@ func createRun(c *gin.Context) {
 
 		syncEng.SetLogCallback(func(logRunID, formName, level, message string) {
 			if db != nil {
-				_ = db.Create(&gormdb.SyncError{RunID: logRunID, FormName: formName, Level: level, Message: message}).Error
+				// 写库失败记日志而非吞错（原因：同步过程日志若静默丢失，
+				// 事后排障将看不到引擎侧错误明细，i7 吞错整治同批次）
+				if err := db.Create(&gormdb.SyncError{RunID: logRunID, FormName: formName, Level: level, Message: message}).Error; err != nil {
+					log.Printf("[Sync] run %s: persist log line for form %s (%s) failed: %v", logRunID, formName, level, err)
+				}
 			}
 		}, runID)
 
@@ -201,12 +214,12 @@ func createRun(c *gin.Context) {
 			log.Printf("Sync failed for %s: %v", runID, err)
 			return
 		}
-		syncMutex.Lock()
-		lastSyncResult = result
-		syncMutex.Unlock()
-
 		for _, fs := range result.FormStats {
-			_ = db.Create(&gormdb.SyncRunForm{
+			// 以下三处写库失败改为记日志而非 `_ =` 吞错（原因：i7 审阅证据——
+			// 吞错使表单统计/错误明细/零库存清理的失败完全不可见，是「最容易造出
+			// 不一致运行状态且无日志可见」的通道本身；下沉到服务层见 issue #10，
+			// 本步仅消除静默失败，不改变成功路径行为；完整下沉见 issue #10）
+			if err := db.Create(&gormdb.SyncRunForm{
 				RunID:           result.RunID,
 				FormName:        fs.FormName,
 				Status:          string(fs.Status),
@@ -216,12 +229,20 @@ func createRun(c *gin.Context) {
 				Failed:          int64(fs.ErrorCount),
 				DurationSeconds: fs.DurationSec,
 				ErrorMessage:    fs.Error,
-			}).Error
+			}).Error; err != nil {
+				log.Printf("[Sync] run %s: persist form stat %s failed: %v", result.RunID, fs.FormName, err)
+			}
 			if fs.ErrorCount > 0 && fs.Error != "" {
-				_ = db.Create(&gormdb.SyncError{RunID: result.RunID, FormName: fs.FormName, Level: "ERROR", Message: fs.Error}).Error
+				if err := db.Create(&gormdb.SyncError{RunID: result.RunID, FormName: fs.FormName, Level: "ERROR", Message: fs.Error}).Error; err != nil {
+					log.Printf("[Sync] run %s: persist sync error for form %s failed: %v", result.RunID, fs.FormName, err)
+				}
 			}
 			if fs.FormName == "即时库存" && fs.Status == syncengine.StatusSuccess && kingdeeDB.DB != nil {
-				_, _ = kingdeeDB.DB.Exec("DELETE FROM stk_inventory WHERE FBASEQTY = 0")
+				// TODO(issue #10): 该清理规则硬编码在路由 goroutine 且运行于快照事务之外，
+				// 应下沉到引擎/服务层并纳入状态机守卫（见 issue）；当前先消除吞错
+				if _, err := kingdeeDB.DB.Exec("DELETE FROM stk_inventory WHERE FBASEQTY = 0"); err != nil {
+					log.Printf("[Sync] run %s: prune zero-qty rows from stk_inventory failed: %v", result.RunID, err)
+				}
 			}
 		}
 		log.Printf("[Sync] Completed run %s: status=%s, forms=%d, duration=%.1fs", result.RunID, result.Status, len(result.FormStats), result.DurationSec)
@@ -348,7 +369,11 @@ func finishSyncRunAfterError(runID string, ctx context.Context, runErr error) {
 		} else {
 			status = contract.StatusFailedAbnormalExit
 			message = fmt.Sprintf("abnormal exit: sync context ended: %v", ctxErr)
-			_ = gormdb.MarkSyncRunAbnormalExitWithRetry(runID, message)
+			if err := gormdb.MarkSyncRunAbnormalExitWithRetry(runID, message); err != nil {
+				// 异常退出兜底写库仍失败必须留痕（原因：此时 run 状态滞留 running，
+				// 只能靠 RecoverStaleRunningRuns 3 小时后修复，无日志则期间完全不可见）
+				log.Printf("[Sync] run %s: mark abnormal exit persist failed: %v", runID, err)
+			}
 		}
 	}
 	if status == contract.StatusFailedAbnormalExit {
@@ -357,7 +382,9 @@ func finishSyncRunAfterError(runID string, ctx context.Context, runErr error) {
 		}
 		return
 	}
-	_ = gormdb.FinishSyncRunWithRetry(runID, string(status), 0, 0, 0, 0, 0, 0, 0, message)
+	if err := gormdb.FinishSyncRunWithRetry(runID, string(status), 0, 0, 0, 0, 0, 0, 0, message); err != nil {
+		log.Printf("[Sync] run %s: finish run (%s) persist failed after retries: %v", runID, status, err)
+	}
 }
 
 // ─── Sync Status ───
@@ -493,7 +520,10 @@ func watchActiveTaskStop(task *activeSyncTask, timeout time.Duration) {
 		return
 	case <-timer.C:
 		message := "abnormal exit: stop timeout exceeded"
-		_ = gormdb.MarkSyncRunAbnormalExitWithRetry(task.runID, message)
+		if err := gormdb.MarkSyncRunAbnormalExitWithRetry(task.runID, message); err != nil {
+			// 兜底写库失败记日志（原因：同 finishSyncRunAfterError，状态滞留须可见）
+			log.Printf("[Sync] run %s: mark abnormal exit after stop timeout persist failed: %v", task.runID, err)
+		}
 		if syncEng != nil {
 			syncEng.MarkAbnormalExit(task.runID, message)
 		}

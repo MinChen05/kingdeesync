@@ -1,10 +1,20 @@
+import {
+  AppstoreOutlined,
+  CalendarOutlined,
+  DatabaseOutlined,
+  HistoryOutlined,
+  LineChartOutlined,
+  SettingOutlined,
+  SyncOutlined,
+} from '@ant-design/icons';
 import type { MenuDataItem } from '@ant-design/pro-components';
 import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
 import { Link, useLocation } from '@umijs/max';
-import { App, ConfigProvider } from 'antd';
+import { App, ConfigProvider, Tooltip } from 'antd';
 import React, { useEffect } from 'react';
 
 import defaultSettings, { themeConfig } from '../config/defaultSettings';
+import DeckHeader from './components/DeckHeader';
 import ErrorBoundary from './components/ErrorBoundary';
 import GlobalSyncIndicator from './components/GlobalSyncIndicator';
 import SyncLogo from './components/Logo';
@@ -21,11 +31,17 @@ function RequestErrorBridge(): null {
 
 function AppContent({ children }: { children: React.ReactNode }) {
   const location = useLocation();
+  // 与 layout 运行时的 wall 判定保持一致（投屏按整页跳转进入）
+  const wall = location.search.includes('wall=1');
   return (
     <ConfigProvider theme={themeConfig}>
       <App>
         <RequestErrorBridge />
-        <div className="app-route-frame" key={location.pathname}>
+        {!wall && <DeckHeader />}
+        <div
+          className={`app-route-frame${wall ? ' app-route-frame--wall' : ''}`}
+          key={location.pathname}
+        >
           {children}
         </div>
         <GlobalSyncIndicator />
@@ -49,7 +65,6 @@ export async function getInitialState(): Promise<{
 }
 
 const menuNameMap: Record<string, string> = {
-  // 分组标题（原因：V3 信息架构按 观测/操作/配置 三分组重排菜单）
   grpObserve: '观 测',
   grpOperate: '操 作',
   grpConfig: '配 置',
@@ -62,7 +77,20 @@ const menuNameMap: Record<string, string> = {
   system: '系统管理',
 };
 
-export const layout: RunTimeLayoutConfig = ({ initialState }) => {
+// 66px 图标轨道专用图标（原因：routes.ts 的 icon 字符串依赖 iconfont，
+// 本工程未接 iconfont 不会渲染；轨道收起态必须有图标，故在菜单数据层
+// 注入 @ant-design/icons 组件。语义对齐 V3 原型 rail 的七枚 SVG）
+const railIcons: Record<string, React.ReactNode> = {
+  '/overview': <AppstoreOutlined />,
+  '/runs': <HistoryOutlined />,
+  '/monitor': <LineChartOutlined />,
+  '/sync': <SyncOutlined />,
+  '/schedule': <CalendarOutlined />,
+  '/data': <DatabaseOutlined />,
+  '/system': <SettingOutlined />,
+};
+
+export const layout: RunTimeLayoutConfig = () => {
   // 投屏模式（原因：V3 用 ?wall=1 把概览切成全屏大屏，替代独立大屏菜单，
   // 隐藏导航后内容区即整块屏幕。RunTimeLayoutConfig 参数不含 location，
   // 故读 window.location.search；投屏入口按大屏 kiosk 场景以整页跳转方式
@@ -74,9 +102,13 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
       const named: MenuDataItem[] = menuList.map((item) => ({
         ...item,
         name: item.name ? menuNameMap[item.name] || item.name : item.name,
+        icon: item.path ? railIcons[item.path] : undefined,
       }));
       // V3 三分组：路由保持扁平，分组在菜单层组装（原因：见 routes.ts 注释，
-      // 无 path 的分组父节点会令 exportStatic 构建崩溃）
+      // 无 path 的分组父节点会令 exportStatic 构建崩溃）。收起态配
+      // menu.collapsedShowGroupTitle 后 ProLayout 保留分组并在组间自动插
+      // divider（BaseMenu.js 内置），组标题进 hover popup——比手工在菜单项
+      // 上画分隔线忠实（原因：className 不透传 rc-menu li，手工方案已实测否决）
       const groups: { key: string; paths: string[] }[] = [
         { key: 'grpObserve', paths: ['/overview', '/runs', '/monitor'] },
         { key: 'grpOperate', paths: ['/sync', '/schedule'] },
@@ -94,35 +126,47 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
     },
     bgLayoutImgList: [],
     footerRender: false,
-    menuHeaderRender: () => (
-      <div className="brand-lockup">
-        <SyncLogo size={32} />
-        <span className="brand-name">金蝶数据同步</span>
-      </div>
-    ),
+    // 轨道收起态仅留 logo 格（原因：品牌全名移到顶栏双行标题，rail 顶部
+    // 66px 格位放文字会溢出）
+    menuHeaderRender: () => <SyncLogo size={30} />,
     avatarProps: {
       src: '',
       title: '',
       render: () => null,
     },
+    // 收起态 rc-menu 不给 ItemGroup 子项出 popup/tooltip（实测），名称提示
+    // 在此层补右向 Tooltip（原因：纯图标轨道无文字时 hover 名称是可访问性
+    // 底线，原型 rail hover 同样出名称浮签）
     menuItemRender: (item, dom) =>
       item.path ? (
-        <Link to={item.path} prefetch>
-          {dom}
-        </Link>
+        <Tooltip title={item.name} placement="right">
+          <Link to={item.path} prefetch>
+            {dom}
+          </Link>
+        </Tooltip>
       ) : (
         dom
       ),
-    links: initialState?.version
-      ? [
-          <div key="version" className="sider-version">
-            <span>SYNC CONSOLE</span>
-            <span>v{initialState.version}</span>
-          </div>,
-        ]
-      : [],
     childrenRender: (children) => <AppContent>{children}</AppContent>,
-    ...initialState?.settings,
+    // getInitialState 的 settings 即 defaultSettings，直接展开等价且不再
+    // 依赖异步 initialState（原因：布局首帧不应等 initialState resolve）
+    ...defaultSettings,
+    // ===== V3 图标轨道（原型 rail：66px、常驻收起、无收起按钮）=====
+    // collapsed 严格受控为 true：内部断点逻辑不再介入，配 breakpoint:false
+    // 双保险；collapsedWidth 66 与原型 grid 首列一致（原因：轨道是 V3 定稿
+    // 形态而非临时收起态，不允许用户展开回 232px 文字菜单）。
+    // collapsedShowGroupTitle：收起态保留分组并在组间自动渲染 divider、
+    // 组标题进 hover popup（原因：pro-components 3.x BaseMenu 内置行为，
+    // 手工 className 分隔线方案实测不透传 li，已放弃）
+    collapsed: true,
+    breakpoint: false,
+    collapsedButtonRender: false,
+    // menu.type='group'：顶层带 children 的节点渲染为 ItemGroup 而非
+    // SubMenu（BaseMenu L87 判定读的是全局 menu 配置，非菜单项自身）
+    menu: { type: 'group', collapsedWidth: 66, collapsedShowGroupTitle: true },
+    // 顶栏不走 ProLayout：3.x DefaultHeader 在 side 布局桌面端直接 return
+    // null（headerTitleRender/headerContentRender/actionsRender 整链失效），
+    // 改由 AppContent 挂载自制 DeckHeader（2026-12 dev 实测）
     ...(wall ? { menuRender: false, headerRender: false } : {}),
   };
 };

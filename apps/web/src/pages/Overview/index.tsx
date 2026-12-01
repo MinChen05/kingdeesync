@@ -9,13 +9,19 @@ import HeroStatus from './components/HeroStatus';
 import MetricCards from './components/MetricCards';
 import RecentRuns from './components/RecentRuns';
 import RunHeatmap from './components/RunHeatmap';
+import WallDeck from './components/WallDeck';
 import WallHeader, { isWallMode } from './components/WallMode';
 import { useOverviewData } from './hooks';
 
 const Overview: React.FC = () => {
   const { overview, today, status, sources, topForms, health, recent } =
     useOverviewData();
-  const wall = isWallMode();
+
+  // 投屏态换专用大屏（原型 scr-wall：时钟/大脉冲带/巨型 KPI/信息带），
+  // 不再渲染 Bento——观看距离下列表面板文字不可读（原因：C5 大屏定稿）
+  if (isWallMode()) {
+    return <WallDeck today={today.data} health={health.data} />;
+  }
 
   const handleSynced = () => {
     today.refresh();
@@ -23,21 +29,15 @@ const Overview: React.FC = () => {
   };
 
   return (
-    <div className={`page-stack${wall ? ' wall-page' : ''}`}>
+    <div className="page-stack">
       <PageHeader
         title="系统概览"
-        description={
-          wall ? undefined : '掌握同步链路状态、数据趋势与需要关注的异常。'
-        }
+        description="掌握同步链路状态、数据趋势与需要关注的异常。"
         extra={
-          wall ? (
-            <WallHeader health={health.data} />
-          ) : (
-            <div className="overview-header-extra">
-              <span className="page-header-badge">实时监测</span>
-              <WallHeader health={health.data} />
-            </div>
-          )
+          <div className="overview-header-extra">
+            <span className="page-header-badge">实时监测</span>
+            <WallHeader />
+          </div>
         }
       />
       {/* B8：overview 聚合失败时给出页级错误条+重试，防止各面板假零值

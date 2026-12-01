@@ -997,28 +997,71 @@ ol {
   gap: 10px;
 }
 
-.wall-page {
-  .page-header {
-    margin-bottom: 4px;
-  }
-}
-
-.wall-header-meta {
+/* ─── WallDeck 投屏大屏（原型 scr-wall 逐像素口径） ─── */
+.wall-deck {
+  /* 不用 fixed：路由容器 .app-route-frame 带 identity transform，fixed 会
+     退化为相对它定位并被其内容高度压瘪（原因：实测 height 塌成 68px）；
+     投屏态 layout 已隐藏侧栏/顶栏，文档流 + 100vh 即全屏 */
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px 16px;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 34px 44px;
+  background:
+    radial-gradient(1100px 500px at 70% -16%, rgba(61, 255, 160, 0.07), transparent 60%),
+    var(--tk-bg);
+  color: var(--tk-text);
 }
 
-.wall-overall {
+/* 投屏时清零 ProLayout 内容区 padding，大屏 padding 由 .wall-deck 自持
+   （原因：默认 28px 会在屏幕边缘留下渐变断缝） */
+.ant-pro-layout-content:has(.wall-deck) {
+  padding: 0 !important;
+}
+
+.wall-top {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+}
+
+.wall-clock-big {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 44px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--tk-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.wall-date {
+  font-size: 14px;
+  color: var(--tk-muted);
+}
+
+.wall-exit {
+  margin-left: auto;
+  padding: 7px 14px;
+  border: 1px solid var(--tk-border-strong);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--tk-dim);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color var(--tk-motion-fast) var(--tk-motion-ease);
+}
+
+.wall-exit:hover {
+  color: var(--tk-bright);
+}
+
+.wall-status {
   --wall-health: var(--tk-dim);
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 7px;
-  color: var(--wall-health);
-  font-size: 13px;
-  font-weight: 500;
+  gap: 12px;
+  margin-top: 26px;
+  font-size: 17px;
+  color: var(--tk-bright);
 
   &--ok {
     --wall-health: var(--tk-success);
@@ -1030,18 +1073,128 @@ ol {
 }
 
 .wall-status-dot {
-  width: 8px;
-  height: 8px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: var(--wall-health, var(--tk-dim));
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentcolor 18%, transparent);
+  box-shadow: 0 0 14px var(--wall-health, var(--tk-dim));
 }
 
-.wall-clock {
+/* 120px 大号脉冲带：原型 s=34 / f=120 / 其余按常态 tick 比例外推放大 */
+.wall-ticks {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 120px;
+  margin: 30px 0 10px;
+  overflow: hidden;
+}
+
+.wall-tick {
+  flex: 1;
+  min-width: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: var(--tk-border-strong);
+  cursor: pointer;
+  transition: filter var(--tk-motion-fast) var(--tk-motion-ease);
+
+  &--success {
+    height: 34px;
+    background: #1f8f63;
+  }
+
+  &--partial {
+    height: 60px;
+    background: var(--tk-warning);
+  }
+
+  &--failed {
+    height: 120px;
+    background: #ff6f6f;
+    box-shadow: 0 0 18px rgba(255, 111, 111, 0.75);
+  }
+
+  &--running {
+    height: 90px;
+    background: #61b8ff;
+    animation: deck-blink 1.2s ease-in-out infinite;
+  }
+
+  &--idle {
+    height: 16px;
+  }
+}
+
+.wall-tick:hover {
+  filter: brightness(1.5);
+}
+
+.wall-ticks-empty {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--tk-dim);
+  align-self: center;
+}
+
+.wall-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-top: 26px;
+}
+
+.wall-kpi {
+  padding: 20px 24px;
+  border: 1px solid var(--tk-border);
+  border-radius: 14px;
+  background: var(--tk-surface);
+
+  b {
+    display: block;
+    margin-top: 6px;
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 46px;
+    font-weight: 640;
+    color: var(--tk-bright);
+    font-variant-numeric: tabular-nums;
+
+    i {
+      font-style: normal;
+      margin-left: 3px;
+      font-size: 16px;
+      color: var(--tk-dim);
+    }
+
+    &.is-danger {
+      color: var(--tk-error);
+    }
+  }
+}
+
+.wall-kpi-label {
+  font-size: 12px;
+  letter-spacing: 0.1em;
   color: var(--tk-muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+}
+
+/* 降级文案（上次运行时刻）比数值短促，字号收小到 30px */
+.wall-kpi-note {
+  font-size: 30px !important;
+}
+
+.wall-note {
+  margin-top: auto;
+  display: flex;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--tk-dim);
+}
+
+.wall-note-right {
+  margin-left: auto;
 }
 
 // ─── FormPicker 表单范围选择器（B7 统一：同步页与调度抽屉共用） ───

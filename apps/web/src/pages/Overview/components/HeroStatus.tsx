@@ -1,13 +1,13 @@
 import {
   CheckCircleFilled,
-  DatabaseOutlined,
   PlayCircleOutlined,
   SyncOutlined,
   WarningFilled,
 } from '@ant-design/icons';
-import { App, Button, Progress } from 'antd';
+import { App, Button } from 'antd';
 import React, { useState } from 'react';
 import { createRun } from '@/services/v1';
+import { errorMessage } from '@/utils/errorMessage';
 import { formatDuration } from '@/utils/format';
 import type { SyncStatusInfo, TodayStats } from '../hooks';
 
@@ -55,11 +55,13 @@ const HeroStatus: React.FC<HeroStatusProps> = ({ today, status, onSynced }) => {
   const handleStart = async () => {
     setStarting(true);
     try {
-      await createRun({ sync_type: 'incremental' });
+      // skipErrorHandler + 本地弹真实错误（原因：全局弹一条泛化文案后本地再弹
+      // 「启动同步失败」是双重弹错且吞掉原始原因，409 排队守卫场景尤其需要原文）
+      await createRun({ sync_type: 'incremental' }, { skipErrorHandler: true });
       message.success('同步已启动');
       onSynced();
-    } catch {
-      message.error('启动同步失败');
+    } catch (err) {
+      message.error(errorMessage(err) || '启动同步失败');
     } finally {
       setStarting(false);
     }
@@ -88,20 +90,15 @@ const HeroStatus: React.FC<HeroStatusProps> = ({ today, status, onSynced }) => {
           <div>
             <div className="hero-progress-label">
               <span>
-                <DatabaseOutlined style={{ marginRight: 7 }} />
-                {status.current_form || '正在初始化同步运行'}
+                <SyncOutlined spin style={{ marginRight: 7 }} />
+                {status.current_form || '同步进行中'}
               </span>
+              {/* v1 overview 不提供实时进度，恒 0% 的进度条是假数据（原因：2026-12
+                  审阅 F 项）；宁可显示「已运行时长」也不画永远不动的百分比 */}
               <strong>
-                {status.progress || 0}% ·{' '}
-                {formatDuration(status.elapsed_seconds || 0)}
+                已运行 {formatDuration(status.elapsed_seconds || 0)}
               </strong>
             </div>
-            <Progress
-              percent={status.progress || 0}
-              showInfo={false}
-              strokeColor="var(--tk-hero-accent)"
-              trailColor="rgba(255,255,255,0.14)"
-            />
           </div>
         ) : (
           <Button

@@ -34,7 +34,8 @@ interface JobTableProps {
   onDelete: (id: number) => Promise<unknown>;
   creating: boolean;
   updating: boolean;
-  deleting: boolean;
+  /** 正在删除的任务 id，仅该行按钮转圈（原因：全局标志会让所有行假转圈） */
+  deletingId: number | null;
   onBatchAction: (action: string, ids: number[]) => Promise<void>;
   batchActioning: boolean;
 }
@@ -51,7 +52,7 @@ const JobTable: React.FC<JobTableProps> = ({
   onDelete,
   creating,
   updating,
-  deleting,
+  deletingId,
   onBatchAction,
   batchActioning,
 }) => {
@@ -413,7 +414,7 @@ const JobTable: React.FC<JobTableProps> = ({
                               danger
                               aria-label={`删除 ${job.name}`}
                               icon={<DeleteOutlined />}
-                              loading={deleting}
+                              loading={deletingId === job.id}
                             />
                           </Tooltip>
                         </Popconfirm>

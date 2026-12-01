@@ -15,7 +15,7 @@ const DataPage: React.FC = () => {
     statsMap,
     updateForm,
     updateFormConfig,
-    updating,
+    updatingFormName,
     updatingConfig,
   } = useDataPage();
 
@@ -47,7 +47,7 @@ const DataPage: React.FC = () => {
         loading={formsLoading}
         onUpdateForm={handleUpdateForm}
         onUpdateFormConfig={handleUpdateFormConfig}
-        updating={updating}
+        updatingFormName={updatingFormName}
         updatingConfig={updatingConfig}
       />
     </div>

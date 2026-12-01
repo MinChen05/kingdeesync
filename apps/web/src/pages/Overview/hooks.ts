@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { getOverview, listDataSources } from '@/services/v1';
 import type {
   V1HealthItem,
   V1Overview,
   V1RiskItem,
   V1Run,
-  V1TrendDay,
   V1TodayStats,
+  V1TrendDay,
 } from '@/services/v1';
+import { getOverview, listDataSources } from '@/services/v1';
 
 /**
  * 概览页统一数据获取 Hook — v1 版。
@@ -16,9 +16,13 @@ import type {
  * 将原来 7 个独立请求合并为 2 个（overview + datasources）。
  */
 export function useOverviewData() {
+  // 与 GlobalSyncIndicator（全站唯一 3s 轮询方）共用缓存键，
+  // 不再各自建 overview 缓存与轮询（原因：2026-12 审阅 overview 键漂移）。
+  // skipErrorHandler 与轮询方保持一致：后端不可用时由指示器与页面空态兜底，
+  // 不形成 toast 风暴。
   const overviewReq = useQuery({
-    queryKey: ['overview'],
-    queryFn: () => getOverview(),
+    queryKey: ['v1', 'overview'],
+    queryFn: () => getOverview({ skipErrorHandler: true }),
   });
   const sourcesReq = useQuery({
     queryKey: ['datasources'],
@@ -48,12 +52,13 @@ export function useOverviewData() {
       refresh: overviewReq.refetch,
     },
     sources: {
-      data: sourcesReq.data?.map(ds => ({
-        id: ds.id,
-        name: ds.name,
-        type: ds.type,
-        status: ds.status,
-      })) || [],
+      data:
+        sourcesReq.data?.map((ds) => ({
+          id: ds.id,
+          name: ds.name,
+          type: ds.type,
+          status: ds.status,
+        })) || [],
       loading: sourcesReq.isPending,
     },
     trend: {

@@ -20,10 +20,11 @@ import './index.less';
 
 const DashboardPage: React.FC = () => {
   const [now, setNow] = useState(new Date());
+  // 共用全站 overview 缓存与 GlobalSyncIndicator 的 3s 轮询，
+  // 不再自建 30s 轮询（原因：2026-12 审阅——同端点双轮询浪费）
   const { data: overview, isPending } = useQuery({
     queryKey: ['v1', 'overview'],
-    queryFn: () => getOverview(),
-    refetchInterval: 30_000,
+    queryFn: () => getOverview({ skipErrorHandler: true }),
   });
 
   const timerRef = useRef<ReturnType<typeof setInterval>>();

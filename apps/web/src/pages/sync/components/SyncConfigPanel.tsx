@@ -2,7 +2,6 @@ import {
   CheckOutlined,
   DatabaseOutlined,
   PlayCircleOutlined,
-  RestOutlined,
   StopOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
@@ -36,12 +35,9 @@ const MODE_OPTIONS: {
     description: '完整拉取并合并现有数据',
     icon: <DatabaseOutlined />,
   },
-  {
-    value: 'reset',
-    label: '重置同步',
-    description: '清空现有数据后重新拉取',
-    icon: <RestOutlined />,
-  },
+  // reset（清空后重拉）已从对外契约撤销：会清空目标数据、误操作代价高，
+  // runs 端点已强制拦截 sync_type ∈ {incremental, full}
+  // （原因：CONTEXT.md SyncType 公共契约收敛，2026-12-01 决策）
 ];
 
 interface SyncConfigPanelProps {
@@ -123,7 +119,10 @@ const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
       const last = localStorage.getItem(STORAGE_KEY);
       if (last) {
         const config = JSON.parse(last);
-        if (config.mode) setMode(config.mode);
+        // 历史偏好可能是已撤销的 reset，回落增量（原因：reset 已撤出对外契约）
+        if (config.mode === 'incremental' || config.mode === 'full') {
+          setMode(config.mode);
+        }
         if (Array.isArray(config.forms)) setSelectedForms(config.forms);
       }
     } catch {}
@@ -179,7 +178,7 @@ const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
               <Radio
                 key={option.value}
                 value={option.value}
-                className={`sync-mode-option${mode === option.value ? ' is-selected' : ''}${option.value === 'reset' ? ' is-reset' : ''}`}
+                className={`sync-mode-option${mode === option.value ? ' is-selected' : ''}`}
               >
                 <span className="sync-mode-option-icon">{option.icon}</span>
                 <span className="sync-mode-option-copy">
@@ -192,11 +191,6 @@ const SyncConfigPanel: React.FC<SyncConfigPanelProps> = ({
               </Radio>
             ))}
           </Radio.Group>
-          {mode === 'reset' && (
-            <div className="sync-reset-notice" role="alert">
-              重置模式会清空所选范围的现有数据，请确认后再启动。
-            </div>
-          )}
         </section>
 
         <section

@@ -91,9 +91,11 @@ const RunDetailDrawer: React.FC<RunDetailDrawerProps> = ({
     ? STATUS_DOT_COLOR[detail.status] || 'var(--tk-text)'
     : 'var(--tk-primary)';
 
-  // 重试失败表单
+  // 重试失败表单（skipErrorHandler：onError 已按 409 双语义分流弹错，
+  // 全局再弹会两条文案同屏，原因：2026-12 审阅「谁 catch 谁弹错」收敛）
   const retryReq = useMutation({
-    mutationFn: (runId: string) => retryFailedForms(runId),
+    mutationFn: (runId: string) =>
+      retryFailedForms(runId, { skipErrorHandler: true }),
     onSuccess: () => {
       message.success('已开始重试失败表单');
       detailReq.refetch();

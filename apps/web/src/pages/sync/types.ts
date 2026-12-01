@@ -1,7 +1,11 @@
-import type { SyncFormStatus, SyncStatus, SyncType } from '@/services/generated-api';
+import type { SyncFormStatus, SyncStatus } from '@/services/generated-api';
 
-/** 同步模式 */
-export type SyncMode = SyncType;
+/**
+ * 同步模式 — 用户可发起的对外口径仅两种（与后端 runs/schedules 端点校验一致，
+ * 原因：CONTEXT.md SyncType 公共契约；generated-api 的 SyncType 含 reset 仅用于
+ * 解读历史运行数据，不再作为发起入口的类型）。
+ */
+export type SyncMode = 'incremental' | 'full';
 
 /** 表单信息 */
 export interface FormItem {

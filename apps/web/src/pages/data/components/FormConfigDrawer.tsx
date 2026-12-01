@@ -98,19 +98,28 @@ const FieldMapEditor: React.FC<{
 }> = ({ value, onChange }) => {
   const [rows, setRows] = useState<MappingRow[]>([]);
   const nextRowId = useRef(0);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
 
+  // 仅当外部 value 与当前行集（滤掉空 key 行后）语义不同时才重建行。
+  // 此前任何 value 变化都按 value 重建，用户清掉某行 key 准备重输的瞬间，
+  // 该行被从列表抽走、后续行前移（原因：2026-12 审阅——编辑中途丢行诱发漏配）
   useEffect(() => {
-    if (value && Object.keys(value).length > 0) {
-      setRows((currentRows) =>
-        Object.entries(value).map(([key, item], index) => ({
-          id: currentRows[index]?.id ?? nextRowId.current++,
-          key,
-          value: item,
-        })),
-      );
-    } else {
-      setRows([]);
-    }
+    const incoming = value ?? {};
+    const currentMap: Record<string, string> = {};
+    rowsRef.current.forEach((row) => {
+      if (row.key) currentMap[row.key] = row.value;
+    });
+    if (JSON.stringify(incoming) === JSON.stringify(currentMap)) return;
+    setRows(
+      Object.entries(incoming).map(([key, item]) => ({
+        id:
+          rowsRef.current.find((row) => row.key === key)?.id ??
+          nextRowId.current++,
+        key,
+        value: item,
+      })),
+    );
   }, [value]);
 
   const emitChange = (next: MappingRow[]) => {

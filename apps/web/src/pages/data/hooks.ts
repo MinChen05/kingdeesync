@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { request } from '@umijs/max';
 import type { V1Form } from '@/services/v1';
-import { getDiagnostics, listForms } from '@/services/v1';
+import {
+  getDiagnostics,
+  listForms,
+  updateForm as updateFormV1,
+} from '@/services/v1';
 import type { DiagInfo, FormItem, FormStat } from './types';
 
 /**
@@ -43,6 +46,10 @@ export function useDataPage() {
   );
 
   // 更新表单启用状态
+  // 收进 services/v1.updateForm：统一信封解包与 ApiProblemError 归一化，错误文案
+  // 不再中英文分叉；skipErrorHandler：本路径消费方（FormsManager 单个/批量、
+  // FormConfigDrawer）均自行 catch 弹错，批量场景全局弹错会形成 toast 风暴
+  // （原因：2026-12 审阅请求层一致性 + 聚合操作单一反馈）
   const updateReq = useMutation({
     mutationFn: ({
       formName,
@@ -50,11 +57,7 @@ export function useDataPage() {
     }: {
       formName: string;
       enabled: boolean;
-    }) =>
-      request(`/api/v1/forms/${formName}`, {
-        method: 'PUT',
-        data: { enabled },
-      }),
+    }) => updateFormV1(formName, { enabled }, { skipErrorHandler: true }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['v1', 'forms'] });
     },
@@ -68,11 +71,7 @@ export function useDataPage() {
     }: {
       formName: string;
       data: Partial<FormItem>;
-    }) =>
-      request(`/api/v1/forms/${formName}`, {
-        method: 'PUT',
-        data,
-      }),
+    }) => updateFormV1(formName, { ...data }, { skipErrorHandler: true }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['v1', 'forms'] });
     },
@@ -86,7 +85,11 @@ export function useDataPage() {
     statsMap,
     updateForm: (formName: string, enabled: boolean) =>
       updateReq.mutateAsync({ formName, enabled }),
-    updating: updateReq.isPending,
+    // 行级 loading：仅被操作行的 Switch 转圈（原因：全局 updating 让整表开关
+    // 集体假转圈，2026-12 审阅 F 项）
+    updatingFormName: updateReq.isPending
+      ? (updateReq.variables?.formName ?? null)
+      : null,
     updateFormConfig: (formName: string, data: Partial<FormItem>) =>
       updateConfigReq.mutateAsync({ formName, data }),
     updatingConfig: updateConfigReq.isPending,

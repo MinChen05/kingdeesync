@@ -99,3 +99,7 @@ form-queries.json
 form-queries.json.new
 go_state.db.new
 usage_log.jsonl
+
+# 进程崩溃 core dump 产物，禁止入库
+apps/web/core.*
+core.[0-9]*

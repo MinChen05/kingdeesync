@@ -57,8 +57,11 @@ export function useSystemPage(): UseSystemPageResult {
   };
 
   // 归档日志（v1）
+  // skipErrorHandler：MaintenancePanel 自行 catch 弹「归档失败+原因」，全局再弹
+  // 会两条文案同屏（原因：2026-12 审阅「谁 catch 谁弹错」收敛）
   const archiveReq = useMutation({
-    mutationFn: (daysToKeep: number) => archiveSystem(daysToKeep),
+    mutationFn: (daysToKeep: number) =>
+      archiveSystem(daysToKeep, { skipErrorHandler: true }),
     onSuccess: () => {
       // Refresh diagnostics after archive
       queryClient?.invalidateQueries({ queryKey: ['v1', 'diagnostics'] });
@@ -67,7 +70,9 @@ export function useSystemPage(): UseSystemPageResult {
 
   // 测试连接（v1）
   const testReq = useMutation({
-    mutationFn: testConnections,
+    // 包一层无参调用：testConnections 现在接受可选 opts，直接透传会让
+    // mutateAsync 签名要求显式 variables 参数，破坏 `() => Promise<unknown>` 契约
+    mutationFn: () => testConnections(),
     onSuccess: () => {
       queryClient?.invalidateQueries({ queryKey: ['v1', 'diagnostics'] });
     },

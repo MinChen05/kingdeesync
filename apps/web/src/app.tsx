@@ -5,6 +5,7 @@ import { App, ConfigProvider } from 'antd';
 import React, { useEffect } from 'react';
 
 import defaultSettings, { themeConfig } from '../config/defaultSettings';
+import ErrorBoundary from './components/ErrorBoundary';
 import GlobalSyncIndicator from './components/GlobalSyncIndicator';
 import SyncLogo from './components/Logo';
 import { errorConfig, registerMessageInstance } from './requestErrorConfig';
@@ -102,4 +103,25 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => ({
 
 export const request: RequestConfig = {
   ...errorConfig,
+};
+
+// 全局错误边界挂载（原因：Umi 4 不会自动为路由包 error boundary，此前组件
+// 写好却零挂载，渲染抛错/发版后旧 chunk 失效都会整树卸载白屏；rootContainer
+// 是 Umi 运行时插件，包住包括 layout 在内的整棵树）
+export function rootContainer(container: React.ReactNode) {
+  return <ErrorBoundary>{container}</ErrorBoundary>;
+}
+
+// react-query 全局默认（原因：默认 retry:3 + focus 重取在后端宕机时让每个
+// 查询重试 3 次再弹全局错误，切回标签页还会集体重炸；收敛为快速失败，
+// 轮询类查询本就有自己的 refetchInterval 兜底恢复）
+export const reactQuery = {
+  queryClient: {
+    defaultOptions: {
+      queries: {
+        retry: 1,
+        refetchOnWindowFocus: false,
+      },
+    },
+  },
 };

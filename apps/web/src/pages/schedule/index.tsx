@@ -23,7 +23,7 @@ const SchedulePage: React.FC = () => {
     updateJob,
     updating,
     deleteJob,
-    deleting,
+    deletingId,
     batchAction,
     batchActioning,
   } = useSchedule();
@@ -107,7 +107,7 @@ const SchedulePage: React.FC = () => {
         onDelete={handleDeleteJob}
         creating={creating}
         updating={updating}
-        deleting={deleting}
+        deletingId={deletingId}
         onBatchAction={handleBatchAction}
         batchActioning={batchActioning}
       />

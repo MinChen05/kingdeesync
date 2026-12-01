@@ -116,7 +116,12 @@ export function chineseToCron(text: string): string | null {
 function parseDow(dow: string): string | null {
   // 单值: 0 → 周日（必须严格匹配，避免 "1-6" 被 parseInt 解析为 1）
   const single = parseInt(dow, 10);
-  if (!isNaN(single) && single >= 0 && single <= 7 && String(single) === dow) {
+  if (
+    !Number.isNaN(single) &&
+    single >= 0 &&
+    single <= 7 &&
+    String(single) === dow
+  ) {
     return DAY_NAMES[single === 7 ? 0 : single];
   }
 
@@ -126,8 +131,8 @@ function parseDow(dow: string): string | null {
     const from = parseInt(range[1], 10);
     const to = parseInt(range[2], 10);
     if (
-      !isNaN(from) &&
-      !isNaN(to) &&
+      !Number.isNaN(from) &&
+      !Number.isNaN(to) &&
       from >= 0 &&
       from <= 7 &&
       to >= 0 &&
@@ -146,7 +151,7 @@ function parseDow(dow: string): string | null {
     list.length > 1 &&
     list.every((d) => {
       const n = parseInt(d, 10);
-      return !isNaN(n) && n >= 0 && n <= 7;
+      return !Number.isNaN(n) && n >= 0 && n <= 7;
     })
   ) {
     return list
@@ -217,7 +222,14 @@ export function cronToChinese(cron: string): string | null {
   if (sec === '0' && dom === '*' && month === '*' && dow === '*') {
     const h = parseInt(hour, 10);
     const m = parseInt(min, 10);
-    if (!isNaN(h) && !isNaN(m) && h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+    if (
+      !Number.isNaN(h) &&
+      !Number.isNaN(m) &&
+      h >= 0 &&
+      h <= 23 &&
+      m >= 0 &&
+      m <= 59
+    ) {
       return `每天 ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     }
   }
@@ -231,15 +243,15 @@ export function cronToChinese(cron: string): string | null {
     // 每 N 小时 + 周范围: 0 0 */2 * * 1-6
     if (hour.startsWith(slashStar)) {
       const n = parseInt(hour.slice(2), 10);
-      if (!isNaN(n) && n > 0 && n <= 23 && dowLabel) {
+      if (!Number.isNaN(n) && n > 0 && n <= 23 && dowLabel) {
         return `${dowLabel} 每 ${n} 小时`;
       }
     }
 
     // 固定时间 + 周范围/单值: 0 0 2 * * 0
     if (
-      !isNaN(h) &&
-      !isNaN(m) &&
+      !Number.isNaN(h) &&
+      !Number.isNaN(m) &&
       h >= 0 &&
       h <= 23 &&
       m >= 0 &&

@@ -27,7 +27,8 @@ interface UseScheduleResult {
   updateJob: (id: number, data: ScheduleJobSubmit) => Promise<ScheduleJob>;
   updating: boolean;
   deleteJob: (id: number) => Promise<void>;
-  deleting: boolean;
+  /** 正在删除的任务 id（仅该行按钮转圈） */
+  deletingId: number | null;
   batchAction: (action: string, ids: number[]) => Promise<void>;
   batchActioning: boolean;
 }
@@ -69,53 +70,66 @@ export function useSchedule(): UseScheduleResult {
     queryClient.invalidateQueries({ queryKey: ['v1', 'scheduler-status'] });
   };
 
+  // 调度页所有写操作的失败均由页面层 catch 弹错（schedule/index.tsx），
+  // 统一 skipErrorHandler 关闭全局弹错（原因：2026-12 审阅「谁 catch 谁弹错」，
+  // 消除同一请求两条 toast 与文案不一致）
+  const SKIP = { skipErrorHandler: true } as const;
+
   // 启动调度
   const startReq = useMutation({
-    mutationFn: startScheduler,
+    mutationFn: () => startScheduler(SKIP),
     onSuccess: invalidateSchedule,
   });
 
   // 停止调度
   const stopReq = useMutation({
-    mutationFn: stopScheduler,
+    mutationFn: () => stopScheduler(SKIP),
     onSuccess: invalidateSchedule,
   });
 
   // 创建任务
   const createReq = useMutation({
     mutationFn: (data: ScheduleJobSubmit) =>
-      createSchedule({
-        name: data.name,
-        cron_expr: data.cron_expr,
-        sync_type: data.sync_type,
-        forms: data.forms.length > 0 ? JSON.stringify(data.forms) : '',
-        enabled: data.enabled,
-      }),
+      createSchedule(
+        {
+          name: data.name,
+          cron_expr: data.cron_expr,
+          sync_type: data.sync_type,
+          forms: data.forms.length > 0 ? JSON.stringify(data.forms) : '',
+          enabled: data.enabled,
+        },
+        SKIP,
+      ),
     onSuccess: invalidateSchedule,
   });
 
   // 更新任务
   const updateReq = useMutation({
     mutationFn: ({ id, data }: { id: number; data: ScheduleJobSubmit }) =>
-      updateSchedule(id, {
-        name: data.name,
-        cron_expr: data.cron_expr,
-        sync_type: data.sync_type,
-        forms: data.forms.length > 0 ? JSON.stringify(data.forms) : '',
-        enabled: data.enabled,
-      }),
+      updateSchedule(
+        id,
+        {
+          name: data.name,
+          cron_expr: data.cron_expr,
+          sync_type: data.sync_type,
+          forms: data.forms.length > 0 ? JSON.stringify(data.forms) : '',
+          enabled: data.enabled,
+        },
+        SKIP,
+      ),
     onSuccess: invalidateSchedule,
   });
 
   // 删除任务
   const deleteReq = useMutation({
-    mutationFn: deleteSchedule,
+    mutationFn: (id: number) => deleteSchedule(id, SKIP),
     onSuccess: invalidateSchedule,
   });
 
   // 批量操作
   const batchReq = useMutation({
-    mutationFn: batchScheduleAction,
+    mutationFn: (data: { action: string; ids: number[] }) =>
+      batchScheduleAction(data, SKIP),
     onSuccess: invalidateSchedule,
   });
 
@@ -141,7 +155,9 @@ export function useSchedule(): UseScheduleResult {
     deleteJob: async (id: number) => {
       await deleteReq.mutateAsync(id);
     },
-    deleting: deleteReq.isPending,
+    // 行级 loading：只有被操作的那一行的按钮转圈（原因：2026-12 审阅——
+    // 全局 deleting 会让所有行按钮集体假转圈）
+    deletingId: deleteReq.isPending ? (deleteReq.variables ?? null) : null,
     batchAction: async (action: string, ids: number[]) => {
       await batchReq.mutateAsync({ action, ids });
     },

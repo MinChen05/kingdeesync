@@ -43,7 +43,10 @@ const GlobalSyncIndicator: React.FC = () => {
   const [boundRunId, setBoundRunId] = useState('');
 
   const overviewReq = useQuery({
-    queryKey: ['overview'],
+    // 全站唯一的 overview 缓存键：本组件恒挂载，是 overview 的唯一轮询方，
+    // Overview/Dashboard/monitor 等消费方共用此键取数，不再各自建缓存轮询
+    // （原因：2026-12 审阅——键漂移导致同数据双轮询与错误策略不一致）
+    queryKey: ['v1', 'overview'],
     // 3s 后台轮询：跳过全局错误 toast，否则后端不可用时形成 toast 风暴（原因：审阅报告"轮询风暴"）
     queryFn: () => getOverview({ skipErrorHandler: true }),
     refetchInterval: 3000,

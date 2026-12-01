@@ -159,7 +159,9 @@ const HistoryTable: React.FC<HistoryTableProps> = ({ loading }) => {
           刷新
         </Button>
       }
-      loading={loading || req.isPending}
+      // isFetching：翻页/换筛选时旧数据静止展示会让用户以为没生效而重复点击
+      // （原因：isPending 仅首载为真，2026-12 审阅 F 项）
+      loading={loading || req.isPending || req.isFetching}
     >
       <fieldset
         className="filter-toolbar monitor-filter-toolbar"

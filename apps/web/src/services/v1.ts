@@ -202,10 +202,14 @@ export type V1SystemConfig = Record<string, unknown>;
  * 而非响应体判型（原因：此前 status 恒为 0，调用方只能字符串匹配 409）。
  */
 function normalizeV1Error(err: unknown): unknown {
-  const response = (err as { response?: { status?: number; data?: unknown } })?.response;
+  const response = (err as { response?: { status?: number; data?: unknown } })
+    ?.response;
   if (typeof response?.status === 'number') {
     const body = response.data as Partial<ProblemResponse> | undefined;
-    const problem = body && typeof body === 'object' && 'error' in body ? body.error : undefined;
+    const problem =
+      body && typeof body === 'object' && 'error' in body
+        ? body.error
+        : undefined;
     return new ApiProblemError(
       response.status,
       problem?.code ?? 'HTTP_ERROR',
@@ -217,14 +221,35 @@ function normalizeV1Error(err: unknown): unknown {
 }
 
 /**
+ * v1 请求的调用方选项。skipErrorHandler 抑制全局 errorHandler 弹错，
+ * 供「调用方自行 catch 并弹错」的写操作使用（原因：2026-12 审阅——全局与
+ * 页面级双重弹错曾致 409 场景两条冲突文案同屏；约定「谁 catch 谁弹错」）。
+ */
+export interface V1RequestOpts {
+  skipErrorHandler?: boolean;
+}
+
+/** 信封缺 meta 时的兜底（原因：消除 meta! 非空断言，消费端均有 ?? 兜底） */
+const FALLBACK_META: PageMeta = { page: 1, page_size: 0, total: 0 };
+
+/** 内部完整选项 = 对外选项 + HTTP 语义字段（对外接口只暴露 V1RequestOpts） */
+type V1InternalOpts = V1RequestOpts & {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  data?: unknown;
+  // object 而非 Record：ListRunsParams 等接口无索引签名，窄类型会拒收
+  params?: object;
+};
+
+/**
  * 发起 v1 请求并解包 data。若后端返回 error，抛出 ApiProblemError。
  */
-async function v1Request<T>(url: string, options?: Record<string, unknown>): Promise<T> {
-  const resp: Envelope<T> | ProblemResponse = await request(url, {
-    ...(options || {}) as any,
-  }).catch((err: unknown) => {
+async function v1Request<T>(url: string, opts?: V1InternalOpts): Promise<T> {
+  const resp = await request<Envelope<T> | ProblemResponse>(
+    url,
+    opts ?? {},
+  ).catch((err: unknown) => {
     throw normalizeV1Error(err);
-  }) as any;
+  });
 
   // 兜底：2xx 响应体内含 error 信封（理论上不会出现，保留防御）
   if (resp && typeof resp === 'object' && 'error' in resp) {
@@ -240,21 +265,22 @@ async function v1Request<T>(url: string, options?: Record<string, unknown>): Pro
  */
 async function v1Paginated<T>(
   url: string,
-  options?: Record<string, unknown>,
+  opts?: V1InternalOpts,
 ): Promise<{ data: T; meta: PageMeta }> {
-  const resp: Envelope<T> | ProblemResponse = await request(url, {
-    ...(options || {}) as any,
-  }).catch((err: unknown) => {
+  const resp = await request<Envelope<T> | ProblemResponse>(
+    url,
+    opts ?? {},
+  ).catch((err: unknown) => {
     throw normalizeV1Error(err);
-  }) as any;
+  });
 
   if (resp && typeof resp === 'object' && 'error' in resp) {
     const err = (resp as ProblemResponse).error;
     throw new ApiProblemError(200, err.code, err.message, err.details);
   }
 
-  const envelope = resp as Envelope<T> & { meta: PageMeta };
-  return { data: envelope.data, meta: envelope.meta! };
+  const envelope = resp as Envelope<T>;
+  return { data: envelope.data, meta: envelope.meta ?? FALLBACK_META };
 }
 
 // ─── Runs ───
@@ -276,10 +302,7 @@ export async function getRun(runId: string) {
   return v1Request<V1Run>(`/api/v1/runs/${runId}`, { method: 'GET' });
 }
 
-export async function listRunEvents(
-  runId: string,
-  opts?: { skipErrorHandler?: boolean },
-) {
+export async function listRunEvents(runId: string, opts?: V1RequestOpts) {
   return v1Request<V1RunEvent[]>(`/api/v1/runs/${runId}/events`, {
     method: 'GET',
     ...(opts || {}),
@@ -288,14 +311,22 @@ export async function listRunEvents(
 
 /**
  * 创建运行（启动同步）— POST /api/v1/runs，冲突时后端返回 409 ALREADY_RUNNING。
+ * 调用方自行处理 409 分流文案时应传 skipErrorHandler（原因：谁 catch 谁弹错）。
  */
-export async function createRun(params: { forms?: string[]; sync_type: string }) {
-  return v1Request<V1Run>('/api/v1/runs', { method: 'POST', data: params });
+export async function createRun(
+  params: { forms?: string[]; sync_type: string },
+  opts?: V1RequestOpts,
+) {
+  return v1Request<V1Run>('/api/v1/runs', {
+    method: 'POST',
+    data: params,
+    ...(opts || {}),
+  });
 }
 
 // ─── Overview ───
 
-export async function getOverview(opts?: { skipErrorHandler?: boolean }) {
+export async function getOverview(opts?: V1RequestOpts) {
   return v1Request<V1Overview>('/api/v1/overview', {
     method: 'GET',
     ...(opts || {}),
@@ -308,51 +339,102 @@ export async function listSchedules() {
   return v1Request<V1Schedule[]>('/api/v1/schedules', { method: 'GET' });
 }
 
-export async function getSchedulerStatus(opts?: { skipErrorHandler?: boolean }) {
+export async function getSchedulerStatus(opts?: V1RequestOpts) {
   return v1Request<V1SchedulerStatus>('/api/v1/schedules/status', {
     method: 'GET',
     ...(opts || {}),
   });
 }
 
-export async function createSchedule(data: {
-  name: string;
-  cron_expr: string;
-  sync_type: string;
-  forms?: string;
-  enabled?: boolean;
-}) {
-  return v1Request<V1Schedule>('/api/v1/schedules', { method: 'POST', data });
+export async function createSchedule(
+  data: {
+    name: string;
+    cron_expr: string;
+    sync_type: string;
+    forms?: string;
+    enabled?: boolean;
+  },
+  opts?: V1RequestOpts,
+) {
+  return v1Request<V1Schedule>('/api/v1/schedules', {
+    method: 'POST',
+    data,
+    ...(opts || {}),
+  });
 }
 
-export async function updateSchedule(id: number, data: Partial<V1Schedule>) {
-  return v1Request<V1Schedule>(`/api/v1/schedules/${id}`, { method: 'PUT', data });
+export async function updateSchedule(
+  id: number,
+  data: Partial<V1Schedule>,
+  opts?: V1RequestOpts,
+) {
+  return v1Request<V1Schedule>(`/api/v1/schedules/${id}`, {
+    method: 'PUT',
+    data,
+    ...(opts || {}),
+  });
 }
 
-export async function deleteSchedule(id: number) {
-  return v1Request<unknown>(`/api/v1/schedules/${id}`, { method: 'DELETE' });
+export async function deleteSchedule(id: number, opts?: V1RequestOpts) {
+  return v1Request<unknown>(`/api/v1/schedules/${id}`, {
+    method: 'DELETE',
+    ...(opts || {}),
+  });
 }
 
-export async function startScheduler() {
-  return v1Request<unknown>('/api/v1/scheduler/start', { method: 'POST' });
+export async function startScheduler(opts?: V1RequestOpts) {
+  return v1Request<unknown>('/api/v1/scheduler/start', {
+    method: 'POST',
+    ...(opts || {}),
+  });
 }
 
-export async function stopScheduler() {
-  return v1Request<unknown>('/api/v1/scheduler/stop', { method: 'POST' });
+export async function stopScheduler(opts?: V1RequestOpts) {
+  return v1Request<unknown>('/api/v1/scheduler/stop', {
+    method: 'POST',
+    ...(opts || {}),
+  });
 }
 
-export async function batchScheduleAction(data: { action: string; ids: number[] }) {
-  return v1Request<unknown>('/api/v1/schedules/batch', { method: 'POST', data });
+export async function batchScheduleAction(
+  data: { action: string; ids: number[] },
+  opts?: V1RequestOpts,
+) {
+  return v1Request<unknown>('/api/v1/schedules/batch', {
+    method: 'POST',
+    data,
+    ...(opts || {}),
+  });
 }
 
-export async function retryFailedForms(runId: string) {
-  return v1Request<{ run_id: string }>('/api/v1/runs/' + runId + '/retry-failed', { method: 'POST' });
+export async function retryFailedForms(runId: string, opts?: V1RequestOpts) {
+  return v1Request<{ run_id: string }>(`/api/v1/runs/${runId}/retry-failed`, {
+    method: 'POST',
+    ...(opts || {}),
+  });
 }
 
 // ─── Resources ───
 
 export async function listForms() {
   return v1Request<V1Form[]>('/api/v1/forms', { method: 'GET' });
+}
+
+/**
+ * 更新表单配置（启用状态 / form_id / field_keys / filter_string / field_map 等）。
+ * （原因：此前 data 页裸调 request PUT，绕过信封解包与 ApiProblemError 归一化，
+ *  错误文案中英文分叉；请求层统一收口）
+ */
+export async function updateForm(
+  formName: string,
+  data: Record<string, unknown>,
+  opts?: V1RequestOpts,
+) {
+  return v1Request<V1Form>(`/api/v1/forms/${encodeURIComponent(formName)}`, {
+    method: 'PUT',
+    data,
+    ...(opts || {}),
+  });
 }
 
 export async function listDataSources() {
@@ -362,23 +444,35 @@ export async function listDataSources() {
 // ─── System ───
 
 export async function getDiagnostics() {
-  return v1Request<V1Diagnostics>('/api/v1/system/diagnostics', { method: 'GET' });
+  return v1Request<V1Diagnostics>('/api/v1/system/diagnostics', {
+    method: 'GET',
+  });
 }
 
 export async function getSystemConfig() {
   return v1Request<V1SystemConfig>('/api/v1/system/config', { method: 'GET' });
 }
 
-export async function testConnections() {
-  return v1Request<unknown>('/api/v1/system/test-connections', { method: 'POST' });
+export async function testConnections(opts?: V1RequestOpts) {
+  return v1Request<unknown>('/api/v1/system/test-connections', {
+    method: 'POST',
+    ...(opts || {}),
+  });
 }
 
 export async function getVersion() {
-  return v1Request<{ version: string; build_time: string }>('/api/v1/system/version', { method: 'GET' });
+  return v1Request<{ version: string; build_time: string }>(
+    '/api/v1/system/version',
+    { method: 'GET' },
+  );
 }
 
-export async function archiveSystem(daysToKeep: number) {
-  return v1Request<unknown>('/api/v1/system/archive', { method: 'POST', data: { days_to_keep: daysToKeep } });
+export async function archiveSystem(daysToKeep: number, opts?: V1RequestOpts) {
+  return v1Request<unknown>('/api/v1/system/archive', {
+    method: 'POST',
+    data: { days_to_keep: daysToKeep },
+    ...(opts || {}),
+  });
 }
 
 export interface ListLogsParams {
@@ -389,5 +483,8 @@ export interface ListLogsParams {
 }
 
 export async function listLogs(params?: ListLogsParams) {
-  return v1Request<{ logs: V1RunEvent[]; total: number }>('/api/v1/logs', { method: 'GET', params });
+  return v1Request<{ logs: V1RunEvent[]; total: number }>('/api/v1/logs', {
+    method: 'GET',
+    params,
+  });
 }

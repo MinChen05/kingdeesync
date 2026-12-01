@@ -19,6 +19,7 @@ const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs, onClear }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 依赖 logs 是故意的——跟随滚动必须由新日志到达触发，effect 体不读 logs；若无此豁免 biome check --write 会自动删掉 logs 依赖，静默回归「不再自动跟随」（2026-12 审阅 F 项）
   useEffect(() => {
     if (following && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
@@ -118,7 +119,7 @@ const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs, onClear }) => {
               <span>任务启动后，执行事件将在这里按时间显示</span>
             </div>
           ) : (
-            logs.map((log) => {
+            logs.map((log, index) => {
               const level = log.level.toLowerCase();
               const tone = ['error', 'warn', 'warning'].includes(level)
                 ? level === 'error'
@@ -127,11 +128,11 @@ const SyncLogViewer: React.FC<SyncLogViewerProps> = ({ logs, onClear }) => {
                 : level === 'info'
                   ? 'info'
                   : 'neutral';
+              // 追加 index 后缀防重复 key：同秒同表单同文案的重试事件常见，
+              // 列表为追加式（时间正序），index 稳定；与 RunTimeline 同模式
+              const key = `${log.created_at}-${log.form_name}-${index}`;
               return (
-                <div
-                  key={`${log.created_at}-${log.form_name}-${log.message}`}
-                  className={`sync-log-entry is-${tone}`}
-                >
+                <div key={key} className={`sync-log-entry is-${tone}`}>
                   <time>{log.created_at}</time>
                   <span className="sync-log-level">{log.level}</span>
                   <span className="sync-log-form">

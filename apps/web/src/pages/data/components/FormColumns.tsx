@@ -7,14 +7,15 @@ import type { FormItem, FormStat } from '../types';
 
 interface FormColumnsDeps {
   statsMap: Map<string, FormStat>;
-  updating?: boolean;
+  /** 正在更新的表单名，仅该行 Switch 转圈（原因：全局标志会让整表假转圈） */
+  updatingFormName?: string | null;
   onToggle: (formName: string, enabled: boolean) => void;
   onEdit: (form: FormItem) => void;
 }
 
 const useFormColumns = ({
   statsMap,
-  updating,
+  updatingFormName,
   onToggle,
   onEdit,
 }: FormColumnsDeps): ColumnsType<FormItem> => [
@@ -48,7 +49,7 @@ const useFormColumns = ({
           aria-label={`${enabled ? '禁用' : '启用'} ${record.form_name}`}
           checked={enabled}
           size="small"
-          loading={updating}
+          loading={updatingFormName === record.form_name}
           onChange={(value) => onToggle(record.form_name, value)}
         />
       </div>

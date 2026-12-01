@@ -1,12 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  createRun,
-  listForms,
-  listRunEvents,
-  listRuns,
-} from '@/services/v1';
 import type { V1Form, V1Run, V1RunEvent } from '@/services/v1';
+import { createRun, listForms, listRunEvents, listRuns } from '@/services/v1';
 import type { SyncStatusInfo } from './types';
 
 /**
@@ -39,7 +34,9 @@ export function useSyncPage() {
         return await m.getSyncStatus(undefined, { skipErrorHandler: true });
       } catch (err) {
         // 404 = 当前没有活动任务，视为空闲而非错误（原因：后端无活动 run 返回 404 NOT_FOUND）
-        if ((err as { response?: { status?: number } })?.response?.status === 404) {
+        if (
+          (err as { response?: { status?: number } })?.response?.status === 404
+        ) {
           return undefined;
         }
         throw err;
@@ -84,7 +81,12 @@ export function useSyncPage() {
   const lastRun: V1Run | undefined = lastRunReq.data?.data[0];
 
   // 启动同步 — v1 createRun，成功后保存 run_id
-  const startMutation = useMutation({ mutationFn: createRun });
+  // skipErrorHandler：调用方（sync/index）自行按 409 双语义分流弹错，全局再弹
+  // 会出现两条冲突文案同屏（原因：2026-12 审阅「谁 catch 谁弹错」收敛）
+  const startMutation = useMutation({
+    mutationFn: (params: { forms?: string[]; sync_type: string }) =>
+      createRun(params, { skipErrorHandler: true }),
+  });
   const doStartSync = useCallback(
     async (params: { forms?: string[]; sync_type: string }) => {
       const run = await startMutation.mutateAsync(params);
@@ -97,13 +99,13 @@ export function useSyncPage() {
   );
 
   // 停止同步 — 暂用旧接口
-  const doStopSync = useCallback(
-    async (runId: string) => {
-      await import('@/services/api').then(m => m.stopSync(runId));
-      setActiveRunId('');
-    },
-    [],
-  );
+  const doStopSync = useCallback(async (runId: string) => {
+    // skipErrorHandler：调用方自行弹错，避免双重 toast（原因：同上）
+    await import('@/services/api').then((m) =>
+      m.stopSync(runId, { skipErrorHandler: true }),
+    );
+    setActiveRunId('');
+  }, []);
 
   return {
     forms,

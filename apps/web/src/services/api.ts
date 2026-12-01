@@ -1,5 +1,9 @@
 import { request } from '@umijs/max';
-import type { ApiResponse, SyncStatusData, SyncStopData } from './generated-api';
+import type {
+  ApiResponse,
+  SyncStatusData,
+  SyncStopData,
+} from './generated-api';
 
 // ─── Sync ───
 
@@ -16,9 +20,13 @@ export async function getSyncStatus(
   });
 }
 
-export async function stopSync(runId: string) {
+export async function stopSync(
+  runId: string,
+  opts?: { skipErrorHandler?: boolean },
+) {
   return request<ApiResponse<SyncStopData>>('/api/v1/sync/stop', {
     method: 'POST',
     params: { run_id: runId },
+    ...(opts || {}),
   });
 }

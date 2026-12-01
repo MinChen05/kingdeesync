@@ -17,7 +17,8 @@ interface FormsManagerProps {
     formName: string,
     data: Partial<FormItem>,
   ) => Promise<void>;
-  updating?: boolean;
+  /** 正在更新的表单名，仅该行开关转圈（原因：全局标志会让整表假转圈） */
+  updatingFormName?: string | null;
   updatingConfig?: boolean;
 }
 
@@ -29,7 +30,7 @@ const FormsManager: React.FC<FormsManagerProps> = ({
   loading,
   onUpdateForm,
   onUpdateFormConfig,
-  updating,
+  updatingFormName,
   updatingConfig,
 }) => {
   const { message } = App.useApp();
@@ -110,7 +111,7 @@ const FormsManager: React.FC<FormsManagerProps> = ({
 
   const columns = useFormColumns({
     statsMap,
-    updating,
+    updatingFormName,
     onToggle: handleToggle,
     onEdit: openConfig,
   });
@@ -166,7 +167,7 @@ const FormsManager: React.FC<FormsManagerProps> = ({
         </span>
         <Button
           size="small"
-          disabled={list.length === 0 || updating}
+          disabled={list.length === 0 || updatingFormName != null}
           onClick={(event) => {
             event.stopPropagation();
             void handleBatchToggle(list, !enabled);

@@ -3,7 +3,6 @@ import { Link } from '@umijs/max';
 import React from 'react';
 import ErrorForms from '@/components/ErrorForms';
 import PageHeader from '@/components/PageHeader';
-import PulseTicker from '@/components/PulseTicker';
 import QueryState from '@/components/QueryState';
 import HealthGrid from './components/HealthGrid';
 import HeroStatus from './components/HeroStatus';
@@ -41,9 +40,6 @@ const Overview: React.FC = () => {
           </div>
         }
       />
-      {/* V3 签名件：PULSE 顶部节奏带（零 props，自管理轮询与 RunInspector
-          联动；页面本身不再为此增开请求——overview 唯一 3s 轮询方不变） */}
-      <PulseTicker />
       {/* B8：overview 聚合失败时给出页级错误条+重试，防止各面板假零值
           被误读为「今天还没同步」；数据在场时不渲染 */}
       <QueryState

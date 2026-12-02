@@ -3,6 +3,7 @@
 package circuit
 
 import (
+	"errors"
 	"log"
 	"sync"
 	"time"
@@ -65,7 +66,10 @@ func New(cfg Config) *Breaker {
 		MaxRequests: cfg.MaxRequests,
 		Timeout:     cfg.Timeout,
 		ReadyToTrip: func(counts gobreaker.Counts) bool {
-			return counts.TotalFailures >= threshold
+			// 用连续失败数而非累计失败数：TotalFailures 永不归零（成功不重置），
+			// 长生命周期进程里必然攒满阈值，任何一次新失败都会直接触发熔断
+			// （原因：2026-12-02 04:00 增量运行 partial，4 个表单被误熔断连带打死）
+			return counts.ConsecutiveFailures >= threshold
 		},
 		OnStateChange: func(name string, from gobreaker.State, to gobreaker.State) {
 			log.Printf("[CIRCUIT] %s: state changed %s -> %s", name, from, to)
@@ -113,6 +117,15 @@ func (b *Breaker) String() string {
 
 // ErrOpen 熔断器处于 Open 状态时返回的错误。
 var ErrOpen = gobreaker.ErrOpenState
+
+// IsOpen 判断错误是否为熔断器快速拒绝（Open / Half-Open 并发已满）。
+// 调用方（如表单级重试循环）遇到该错误应立即放弃重试：
+// 此时请求根本未发出，短间隔重试只会同样秒败，加速拖垮整轮同步
+// （原因：2026-12-02 04:00 事故中各表单 1s/2s/3s 短重试在 Open 窗口内全部撞墙）。
+func IsOpen(err error) bool {
+	return errors.Is(err, gobreaker.ErrOpenState) ||
+		errors.Is(err, gobreaker.ErrTooManyRequests)
+}
 
 // ///////////////////////////////////////////////////////////////////
 // 全局熔断器（用于金蝶 API，单例模式）

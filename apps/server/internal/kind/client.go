@@ -264,6 +264,11 @@ func (c *KingdeeClient) doPostWithRetryContext(ctx context.Context, url string, 
 
 		// 自定义可重试判断：HTTP 5xx/429 + 网络错误
 		shouldRetry := func(err error) bool {
+			// 熔断器处于 Open 状态时不重试：请求未发出即被快速拒绝，
+			// 短间隔重试同样秒败，只会加速拖垮整轮同步（交给下一轮定时任务）
+			if circuit.IsOpen(err) {
+				return false
+			}
 			// 先检查是否是 HTTP 可重试状态码
 			if resp != nil {
 				if retry.IsHTTPRetryableStatusCode(resp.StatusCode) {

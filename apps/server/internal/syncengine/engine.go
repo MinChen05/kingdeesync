@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kingdee-sync/go/internal/api/contract"
+	"github.com/kingdee-sync/go/internal/circuit"
 	"github.com/kingdee-sync/go/internal/config"
 	"github.com/kingdee-sync/go/internal/db"
 	"github.com/kingdee-sync/go/internal/gormdb"
@@ -901,6 +902,16 @@ func (e *SyncEngine) syncCursorForm(ctx, fetchCtx context.Context, runID, formNa
 		}
 		result, err := client.QueryDataContext(fetchCtx, kind.QueryParams{FormID: formQuery.FormID, FieldKeys: formQuery.FieldKeys, FieldKeyList: fieldKeys, Filter: filter, Limit: pageSize, SinglePage: true, OrderString: CursorOrderString(cursorKeys)})
 		if err != nil {
+			// 熔断器处于 Open 状态时不进入重试循环：此时请求未发出即被秒拒，
+			// 1s/2s/3s 短重试在 60s 冷却窗口内必然同样失败，直接标记该表单失败，
+			// 由下一轮定时任务凭 checkpoint 续传补齐
+			// （原因：2026-12-02 04:00 partial 事故，熔断误触发 + 无效重试成批打死后续表单）
+			if circuit.IsOpen(err) {
+				stat.Status = StatusFailed
+				stat.ErrorCount = 1
+				stat.Error = fmt.Sprintf("cursor page %d: %v", page, err)
+				return
+			}
 			// Retry up to 3 times for network errors (connection reset, timeout, etc.)
 			retried := false
 			for attempt := 0; attempt < 3 && !retried; attempt++ {

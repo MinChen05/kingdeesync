@@ -1,6 +1,6 @@
 #!/bin/bash
 # Quick API format validation for Go backend
-BASE="http://127.0.0.1:8080/api"
+BASE="http://127.0.0.1:8100/api"
 PASS=0
 FAIL=0
 

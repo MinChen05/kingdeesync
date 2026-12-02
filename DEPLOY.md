@@ -11,7 +11,7 @@
 ## 本地启动
 
 ```bash
-deploy/scripts/start-server.sh --port 8080
+deploy/scripts/start-server.sh --port 8100
 ```
 
 脚本会构建 `apps/server/cmd/server`，设置 `SYNC_CONFIG_DIR=packages/sync-config`，并在 `.run/` 中保存二进制、PID 与日志。
@@ -28,8 +28,8 @@ docker compose -f deploy/docker/compose.yaml up -d
 ## 验证
 
 ```bash
-curl -fsS http://127.0.0.1:8080/health
-curl -fsS http://127.0.0.1:8080/ready
+curl -fsS http://127.0.0.1:8100/health
+curl -fsS http://127.0.0.1:8100/ready
 ```
 
 前端通过 `/api/sync/start` 启动同步；Go 服务直接写入 Doris 主表。

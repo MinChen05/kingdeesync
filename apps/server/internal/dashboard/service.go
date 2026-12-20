@@ -555,6 +555,9 @@ func GetRiskItems(limit int) []RiskItem {
 	var failRows []FailRow
 	gdb.Table("go_sync_errors").
 		Where("created_at >= ?", weekAgo.Format("2006-01-02 15:04:05")).
+		// 只统计真实异常，否则 INFO 级流程日志（拉取进度/写入完成等）会被计入失败数
+		// （原因：go_sync_errors 混存三个级别，不过滤会让风险面板长期误报）
+		Where("level IN ?", []string{"ERROR", "WARNING"}).
 		Select("form_name, COUNT(*) as failure_count, MAX(message) as last_error, " +
 			"strftime('%Y-%m-%d %H:%M:%S', MAX(created_at)) as last_time").
 		Group("form_name").

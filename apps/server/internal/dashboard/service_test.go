@@ -129,3 +129,30 @@ func TestGetDailyStatsNilDB(t *testing.T) {
 	t.Cleanup(func() { gormdb.DB = oldDB })
 	require.Empty(t, GetDailyStats(30))
 }
+
+func TestGetRiskItemsCountsOnlyRealErrors(t *testing.T) {
+	db := setupDashboardTest(t)
+	now := time.Now()
+	// 即时库存混入大量 INFO 流程日志 + 2 条真实 ERROR；科目余额表 1 条 WARNING；物料仅 INFO
+	errs := []gormdb.SyncError{
+		{RunID: "r1", FormName: "即时库存", Level: "INFO", Message: "拉取进度: 60000 条", CreatedAt: now},
+		{RunID: "r1", FormName: "即时库存", Level: "INFO", Message: "写入完成: 63607 条", CreatedAt: now},
+		{RunID: "r1", FormName: "即时库存", Level: "ERROR", Message: "写入超时", CreatedAt: now},
+		{RunID: "r1", FormName: "即时库存", Level: "ERROR", Message: "写入超时", CreatedAt: now},
+		{RunID: "r2", FormName: "科目余额表", Level: "WARNING", Message: "字段截断", CreatedAt: now},
+		{RunID: "r2", FormName: "物料", Level: "INFO", Message: "查询到 0 条数据", CreatedAt: now},
+	}
+	for i := range errs {
+		require.NoError(t, db.Create(&errs[i]).Error)
+	}
+
+	risks := GetRiskItems(3)
+	byForm := map[string]int64{}
+	for _, r := range risks {
+		byForm[r.Title] = r.FailureCount
+	}
+	// INFO 级流程日志不得计入失败数（原因：风险面板只应反映真实异常）
+	require.Equal(t, int64(2), byForm["即时库存"])
+	require.Equal(t, int64(1), byForm["科目余额表"])
+	require.NotContains(t, byForm, "物料")
+}

@@ -522,7 +522,8 @@ func GetSyncRunTimeout(syncType string) time.Duration {
 // GetFormRunTimeoutFor 返回指定表单的单表预算：优先按表单覆盖值，其次全局值。
 // 配置未加载时返回 0，由调用方回退默认值。
 // （原因：历史过千万的大单据需要更大预算，但不因此放弃对小表卡死的保护；
-//  一张表卡住不应吃光整轮看门狗预算，见 ADR-0007 落地清单）
+//
+//	一张表卡住不应吃光整轮看门狗预算，见 ADR-0007 落地清单）
 func GetFormRunTimeoutFor(formName string) time.Duration {
 	c := Get()
 	if c == nil {

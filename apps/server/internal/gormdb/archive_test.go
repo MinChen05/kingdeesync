@@ -83,7 +83,7 @@ func TestArchiveOldDataCascadesAndSweeps(t *testing.T) {
 	require.NoError(t, db.Model(&SyncError{}).Where("run_id = ? AND message = ?", "", "系统级事件").Count(&n).Error)
 	require.Equal(t, int64(1), n)
 
-	require.EqualValues(t, 3, stats.RunsDeleted) // old-1 old-2 本体 + soft-1 回收
+	require.EqualValues(t, 3, stats.RunsDeleted)  // old-1 old-2 本体 + soft-1 回收
 	require.EqualValues(t, 3, stats.FormsDeleted) // old 两张级联 + 软删一张回收
 	require.EqualValues(t, 2, stats.ErrorsDeleted)
 	require.EqualValues(t, 2, stats.ScheduleRunsDeleted)
